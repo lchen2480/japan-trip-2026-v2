@@ -8,13 +8,59 @@ import {
   ExternalLink, Luggage, Calendar, FileSpreadsheet,
   Lightbulb, X, Clock, Route, Footprints, Notebook, RefreshCw,
   CheckSquare, Square, Briefcase, ShoppingBag, ClipboardList, Trash, 
-  Minus, Plus as PlusIcon, ChevronDown, ChevronUp, Link, Search
+  Minus, Plus as PlusIcon, ChevronDown, ChevronUp, Link, Search, Bus,
+  Heart, Store, Filter
 } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 
+// --- FIREBASE 導入 ---
+import { initializeApp } from "firebase/app";
+import { getFirestore, doc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
+
+// ==========================================================
+// ★★★ 你的 Firebase Config ★★★
+// ==========================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyDCRmNm2FxS_1xRv-SSp51ES9SK0d6gE8o",
+  authDomain: "japan-trip-free.firebaseapp.com",
+  projectId: "japan-trip-free",
+  storageBucket: "japan-trip-free.firebasestorage.app",
+  messagingSenderId: "123765357214",
+  appId: "1:123765357214:web:518315e1cafd0c0fa4598f"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const TRIP_DOC_ID = 'my-japan-trip-2026'; 
+
 // --- 設定 ---
 const TRIP_START_DATE = '2026-09-22';
+
+// --- 智能模擬資料庫 (圖片 & 營業時間) ---
+const SMART_DB = [
+  { k: '迪士尼', img: 'https://images.unsplash.com/photo-1545580072-7a72167840ba?w=800&q=80', open: '08:00 - 22:00' },
+  { k: '淺草', img: 'https://images.unsplash.com/photo-1596395128476-24b284f8e7fa?w=800&q=80', open: '06:00 - 17:00' },
+  { k: '雷門', img: 'https://images.unsplash.com/photo-1596395128476-24b284f8e7fa?w=800&q=80', open: '24小時開放' },
+  { k: '晴空塔', img: 'https://images.unsplash.com/photo-1536098561742-ca998e48cbcc?w=800&q=80', open: '10:00 - 21:00' },
+  { k: '鐵塔', img: 'https://images.unsplash.com/photo-1533050487297-09b450131914?w=800&q=80', open: '09:00 - 23:00' },
+  { k: '澀谷', img: 'https://images.unsplash.com/photo-1542051841857-5f90071e7989?w=800&q=80', open: '10:00 - 21:00' },
+  { k: '明治', img: 'https://images.unsplash.com/photo-1585668036461-14125ee786c4?w=800&q=80', open: '05:00 - 18:00' },
+  { k: '燒肉', img: 'https://images.unsplash.com/photo-1594041680527-9d0b656a280a?w=800&q=80', open: '17:00 - 23:00' },
+  { k: '拉麵', img: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=800&q=80', open: '11:00 - 22:00' },
+  { k: '壽喜燒', img: 'https://images.unsplash.com/photo-1577308856961-8e9ec50d0c6b?w=800&q=80', open: '11:30 - 21:30' },
+  { k: '機場', img: 'https://images.unsplash.com/photo-1569154941061-e231b4725ef1?w=800&q=80', open: '24小時開放' },
+  { k: '飯店', img: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&q=80', open: 'Check-in 15:00' },
+];
+
+const getSmartData = (keyword) => {
+  const k = (keyword || '').toLowerCase();
+  const match = SMART_DB.find(i => k.includes(i.k));
+  return match || { 
+    img: 'https://images.unsplash.com/photo-1503899036084-c55cdd92da26?w=800&q=80', 
+    open: '10:00 - 20:00' 
+  };
+};
 
 // --- 預設資料 ---
 const INITIAL_DAYS = [
@@ -27,14 +73,14 @@ const INITIAL_DAYS = [
       { id: 3, label: '超市', content: '飯店旁有大型超市，必買' }
     ],
     events: [
-      { id: 1, time: '13:15', title: '抵達成田機場', type: 'transport', note: '入境約 1hr', address: 'Narita International Airport' },
-      { id: 2, time: '15:00', title: 'APA飯店 Check-in', type: 'default', note: '日暮里站前', address: 'APA Hotel TKP Nippori-ekimae' },
-      { id: 3, time: '19:00', title: '鶯谷園 燒肉', type: 'food', note: '必吃：特上牛舌 (預約 #8821)', address: 'Uguisudaniuen' }
+      { id: 1, time: '13:15', title: '抵達成田機場', type: 'transport', note: '入境約 1hr', address: 'Narita International Airport', isFavorite: false },
+      { id: 2, time: '15:00', title: 'APA飯店 Check-in', type: 'default', note: '日暮里站前', address: 'APA Hotel TKP Nippori-ekimae', isFavorite: false },
+      { id: 3, time: '19:00', title: '鶯谷園 燒肉', type: 'food', note: '必吃：特上牛舌 (預約 #8821)', address: 'Uguisudaniuen', isFavorite: true }
     ]
   },
   { id: 'day2', date: '9/23', dayNum: 'Day 2', fullDate: '2026-09-23 (三)', title: '淺草懷舊', desc: '雷門、仲見世通吃吃喝喝。', weather: 'cloudy', memo: [], events: [
-      { id: 21, time: '10:00', title: '雷門 淺草寺', type: 'spot', note: '必買：人形燒', address: 'Sensō-ji' },
-      { id: 22, time: '12:30', title: '淺草今半', type: 'food', note: '必吃：壽喜燒', address: 'Asakusa Imahan' }
+      { id: 21, time: '10:00', title: '雷門 淺草寺', type: 'spot', note: '必買：人形燒', address: 'Sensō-ji', isFavorite: true },
+      { id: 22, time: '12:30', title: '淺草今半', type: 'food', note: '必吃：壽喜燒', address: 'Asakusa Imahan', isFavorite: false }
   ]},
   { id: 'day3', date: '9/24', dayNum: 'Day 3', fullDate: '2026-09-24 (四)', title: '迪士尼海洋', desc: '全日迪士尼。', weather: 'sunny', memo: [], events: [] },
   { id: 'day4', date: '9/25', dayNum: 'Day 4', fullDate: '2026-09-25 (五)', title: '澀谷購物', desc: 'SHIBUYA SKY 看日落。', weather: 'rain', memo: [], events: [] },
@@ -46,18 +92,10 @@ const INITIAL_CHECKLIST = {
   pre: [
     { id: 1, text: 'eSIM 網卡', checked: false, qty: 2 },
     { id: 2, text: 'Skyliner 車票', checked: true, qty: 2 },
-    { id: 3, text: '迪士尼海洋門票', checked: false, qty: 2 },
-    { id: 4, text: 'Visit Japan Web', checked: false, qty: 1 },
+    { id: 3, text: 'Visit Japan Web', checked: false, qty: 1 },
   ],
-  pack: [
-    { id: 1, text: '護照 (影本)', checked: false, qty: 2 },
-    { id: 2, text: '充電器/轉接頭', checked: false, qty: 1 },
-    { id: 3, text: '常備藥品', checked: false, qty: 1 },
-  ],
-  shop: [
-    { id: 1, text: '合利他命', checked: false, qty: 3 },
-    { id: 2, text: '吹風機', checked: false, qty: 1 },
-  ]
+  pack: [ { id: 1, text: '護照', checked: false, qty: 1 } ],
+  shop: [ { id: 1, text: '合利他命', checked: false, qty: 3 } ]
 };
 
 const INITIAL_CONTACTS = [
@@ -85,22 +123,20 @@ const PAYMENT_METHODS = [
   { id: 'suica', label: '西瓜卡', icon: Train },
 ];
 
-const RECOMMENDATIONS_DB = [
-  { keyword: '淺草', name: '淺草寺', address: '2 Chome-3-1 Asakusa, Taito City, Tokyo' },
-  { keyword: '淺草', name: '淺草今半', address: '3 Chome-1-12 Nishiasakusa, Taito City' },
-  { keyword: '燒肉', name: '鶯谷園', address: '1 Chome-5-15 Negishi, Taito City' },
-  { keyword: '迪士尼', name: '東京迪士尼海洋', address: '1-13 Maihama, Urayasu, Chiba' },
-  { keyword: '澀谷', name: 'SHIBUYA SKY', address: '2 Chome-24-12 Shibuya, Shibuya City' },
-];
-
 const TOKYO_HOTSPOTS = [
   { name: '淺草寺 (Senso-ji)', query: 'Senso-ji' },
   { name: '東京晴空塔 (Skytree)', query: 'Tokyo Skytree' },
   { name: '澀谷十字路口 (Shibuya)', query: 'Shibuya Crossing' },
   { name: '明治神宮 (Meiji Jingu)', query: 'Meiji Jingu' },
   { name: '東京鐵塔 (Tokyo Tower)', query: 'Tokyo Tower' },
-  { name: '築地場外市場', query: 'Tsukiji Outer Market' },
-  { name: '新宿御苑', query: 'Shinjuku Gyoen National Garden' },
+];
+
+const RECOMMENDATIONS_DB = [
+  { keyword: '淺草', name: '淺草寺', address: '2 Chome-3-1 Asakusa, Taito City, Tokyo' },
+  { keyword: '淺草', name: '淺草今半', address: '3 Chome-1-12 Nishiasakusa, Taito City' },
+  { keyword: '燒肉', name: '鶯谷園', address: '1 Chome-5-15 Negishi, Taito City' },
+  { keyword: '迪士尼', name: '東京迪士尼海洋', address: '1-13 Maihama, Urayasu, Chiba' },
+  { keyword: '澀谷', name: 'SHIBUYA SKY', address: '2 Chome-24-12 Shibuya, Shibuya City' },
 ];
 
 // --- 元件 ---
@@ -131,7 +167,7 @@ const FlightTicket = ({ type, code, date, time, route, baggage }) => (
           <div className="flex flex-col items-end gap-1">
             <div className="font-bold text-sm text-white flex items-center gap-1"><Luggage className="w-3 h-3 text-white"/> {baggage}</div>
             <a href={`https://www.google.com/search?q=${code}+flight+status`} target="_blank" className="flex items-center gap-1 text-[9px] bg-blue-500/80 hover:bg-blue-500 text-white px-2 py-0.5 rounded-full transition-colors mt-1">
-              <ExternalLink className="w-2 h-2" /> 航班動態
+              <Link className="w-2 h-2" /> 航班動態
             </a>
           </div>
         </div>
@@ -300,11 +336,12 @@ const TripChecklist = ({ checklist, setChecklist }) => {
 
 const BottomNav = ({ activeTab, setActiveTab, openMapMenu }) => {
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-[#1a1a1a]/90 backdrop-blur-xl border border-white/20 rounded-full px-2 py-2 flex items-center gap-1 shadow-2xl z-50">
+    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-[#121417]/90 backdrop-blur-xl border border-white/10 rounded-full px-2 py-2 flex items-center gap-1 shadow-2xl z-50">
       <button onClick={() => setActiveTab('home')} className={`p-3 rounded-full transition-all ${activeTab === 'home' ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}><Home className="w-5 h-5" /></button>
       <button onClick={() => setActiveTab('day0')} className={`p-3 rounded-full transition-all ${activeTab.startsWith('day') ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}><Calendar className="w-5 h-5" /></button>
-      <button onClick={() => setActiveTab('wallet')} className={`p-3 rounded-full transition-all ${activeTab === 'wallet' ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}><Wallet className="w-5 h-5" /></button>
       <button onClick={openMapMenu} className="p-3 rounded-full text-gray-400 hover:text-blue-400 hover:bg-white/10 transition-all"><MapIcon className="w-5 h-5" /></button>
+      <button onClick={() => setActiveTab('wallet')} className={`p-3 rounded-full transition-all ${activeTab === 'wallet' ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}><Wallet className="w-5 h-5" /></button>
+      <button onClick={() => setActiveTab('favorites')} className={`p-3 rounded-full transition-all ${activeTab === 'favorites' ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20' : 'text-gray-400 hover:text-red-400 hover:bg-white/10'}`}><Heart className="w-5 h-5" /></button>
       <button onClick={() => setActiveTab('info')} className={`p-3 rounded-full transition-all ${activeTab === 'info' ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}><Info className="w-5 h-5" /></button>
     </div>
   );
@@ -326,6 +363,7 @@ export default function App() {
   const [convDir, setConvDir] = useState('JPY_TWD'); 
   const [displayCurrency, setDisplayCurrency] = useState('JPY');
   const [homeMemo, setHomeMemo] = useState([{ id: 1, label: '準備', content: '護照, 網卡, 日幣' }]);
+  const [favFilter, setFavFilter] = useState('全部');
   
   const [modalMode, setModalMode] = useState(null); 
   const [showMapMenu, setShowMapMenu] = useState(false);
@@ -335,14 +373,44 @@ export default function App() {
   const [contactForm, setContactForm] = useState({ name: '', phone: '', note: '' });
   const [recommendations, setRecommendations] = useState([]);
 
-  // Load & Save Logic (Local Only)
+  // Database Connection
+  const [dbStatus, setDbStatus] = useState('offline');
+
   useEffect(() => {
     const load = (key, setter) => { const d = localStorage.getItem(key); if(d) setter(JSON.parse(d)); };
-    load('jp_days_offline', setDays);
-    load('jp_exp_offline', setExpenses);
-    load('jp_contacts_offline', setContacts);
-    load('jp_home_memo_offline', setHomeMemo);
-    load('jp_checklist_offline', setChecklist);
+    load('jp_days_v20', setDays);
+    load('jp_exp_v20', setExpenses);
+    load('jp_contacts_v20', setContacts);
+    load('jp_home_memo_v20', setHomeMemo);
+    load('jp_checklist_v20', setChecklist);
+
+    try {
+      const tripDocRef = doc(db, 'trips', TRIP_DOC_ID);
+      const unsubscribe = onSnapshot(tripDocRef, (docSnap) => {
+        if (docSnap.exists()) {
+          setDbStatus('connected');
+          const data = docSnap.data();
+          if(data.days) setDays(data.days);
+          if(data.expenses) setExpenses(data.expenses);
+          if(data.contacts) setContacts(data.contacts);
+          if(data.checklist) setChecklist(data.checklist);
+          if(data.homeMemo) setHomeMemo(data.homeMemo);
+        } else {
+          setDbStatus('new');
+          setDoc(tripDocRef, {
+            days: INITIAL_DAYS,
+            expenses: INITIAL_EXPENSES,
+            contacts: INITIAL_CONTACTS,
+            checklist: INITIAL_CHECKLIST,
+            homeMemo: [{ id: 1, label: '準備', content: '護照, 網卡, 日幣' }]
+          });
+        }
+      });
+      return () => unsubscribe();
+    } catch (e) {
+      console.error("Firebase Error:", e);
+      setDbStatus('error');
+    }
 
     const now = new Date();
     setTodayDate(`${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日`);
@@ -355,12 +423,19 @@ export default function App() {
       .then(res => res.json()).then(data => { if(data.rates?.TWD) setRate(data.rates.TWD); }).catch(() => {});
   }, []);
 
-  const saveData = (key, data, setter) => {
-    setter(data);
-    localStorage.setItem(key, JSON.stringify(data));
+  const syncToFirestore = async (key, data) => {
+    try {
+      const tripDocRef = doc(db, 'trips', TRIP_DOC_ID);
+      await updateDoc(tripDocRef, { [key]: data });
+    } catch(e) { console.error("Sync Error:", e); }
   };
 
-  // Handlers
+  const saveData = (key, dbKey, data, setter) => {
+    setter(data);
+    localStorage.setItem(key, JSON.stringify(data));
+    syncToFirestore(dbKey, data);
+  };
+
   const handleInputChange = (field, value) => {
     setEventForm({ ...eventForm, [field]: value });
     if (value.length > 1 && (field === 'title' || field === 'address')) {
@@ -372,23 +447,35 @@ export default function App() {
   
   const handleEventSubmit = () => {
     if (!eventForm.title) return;
+    const smartData = getSmartData(eventForm.title);
+    const finalEvent = { ...eventForm, image: smartData.img, openingHours: smartData.open, isFavorite: false };
     const dayIndex = parseInt(activeTab.replace('day', ''));
     const newDays = [...days];
-    if (modalMode === 'add_event') newDays[dayIndex].events.push({ ...eventForm, id: Date.now() });
-    else { const idx = newDays[dayIndex].events.findIndex(e => e.id === editingId); if(idx > -1) newDays[dayIndex].events[idx] = { ...eventForm, id: editingId }; }
+    if (modalMode === 'add_event') newDays[dayIndex].events.push({ ...finalEvent, id: Date.now() });
+    else { const idx = newDays[dayIndex].events.findIndex(e => e.id === editingId); if(idx > -1) newDays[dayIndex].events[idx] = { ...finalEvent, id: editingId }; }
     newDays[dayIndex].events.sort((a, b) => a.time.localeCompare(b.time));
-    saveData('jp_days_offline', newDays, setDays); setModalMode(null);
+    saveData('jp_days_v20', 'days', newDays, setDays); setModalMode(null);
   };
   
+  const toggleFavorite = (dayId, eventId) => {
+    const dayIndex = days.findIndex(d => d.id === dayId);
+    if (dayIndex === -1) return;
+    const newDays = [...days];
+    const eventIndex = newDays[dayIndex].events.findIndex(e => e.id === eventId);
+    if (eventIndex === -1) return;
+    newDays[dayIndex].events[eventIndex].isFavorite = !newDays[dayIndex].events[eventIndex].isFavorite;
+    saveData('jp_days_v20', 'days', newDays, setDays);
+  };
+
   const openEditEvent = (event) => { setEventForm(event); setEditingId(event.id); setModalMode('edit_event'); };
   const openEditExpense = (exp) => { setExpenseForm({...exp, amount: exp.amountJPY, currency: 'JPY'}); setEditingId(exp.id); setModalMode('edit_expense'); };
   const openEditContact = (contact) => { setContactForm(contact); setEditingId(contact.id); setModalMode('edit_contact'); };
 
-  const deleteEvent = (id) => { if(!confirm('刪除?')) return; const dayIndex = parseInt(activeTab.replace('day', '')); const newDays = [...days]; newDays[dayIndex].events = newDays[dayIndex].events.filter(e => e.id !== id); saveData('jp_days_offline', newDays, setDays); };
-  const updateDayTitle = (newTitle) => { const dayIndex = parseInt(activeTab.replace('day', '')); const newDays = [...days]; newDays[dayIndex].title = newTitle; saveData('jp_days_offline', newDays, setDays); };
-  const updateDayMemoList = (newList) => { const dayIndex = parseInt(activeTab.replace('day', '')); const newDays = [...days]; newDays[dayIndex].memo = newList; saveData('jp_days_offline', newDays, setDays); };
-  const updateHomeMemoList = (newList) => { saveData('jp_home_memo_offline', newList, setHomeMemo); };
-  const updateChecklist = (newList) => { saveData('jp_checklist_offline', newList, setChecklist); };
+  const deleteEvent = (id) => { if(!confirm('刪除?')) return; const dayIndex = parseInt(activeTab.replace('day', '')); const newDays = [...days]; newDays[dayIndex].events = newDays[dayIndex].events.filter(e => e.id !== id); saveData('jp_days_v20', 'days', newDays, setDays); };
+  const updateDayTitle = (newTitle) => { const dayIndex = parseInt(activeTab.replace('day', '')); const newDays = [...days]; newDays[dayIndex].title = newTitle; saveData('jp_days_v20', 'days', newDays, setDays); };
+  const updateDayMemoList = (newList) => { const dayIndex = parseInt(activeTab.replace('day', '')); const newDays = [...days]; newDays[dayIndex].memo = newList; saveData('jp_days_v20', 'days', newDays, setDays); };
+  const updateHomeMemoList = (newList) => { saveData('jp_home_memo_v20', 'homeMemo', newList, setHomeMemo); };
+  const updateChecklist = (newList) => { saveData('jp_checklist_v20', 'checklist', newList, setChecklist); };
 
   const handleExpenseSubmit = () => { 
     if (!expenseForm.amount) return; 
@@ -399,10 +486,10 @@ export default function App() {
     const payload = { ...expenseForm, amountJPY: amtJPY, id: modalMode === 'add_expense' ? Date.now() : editingId }; 
     if (modalMode === 'add_expense') newExp.unshift(payload); 
     else { const idx = newExp.findIndex(e => e.id === editingId); if(idx > -1) newExp[idx] = payload; } 
-    saveData('jp_exp_offline', newExp, setExpenses); setModalMode(null); 
+    saveData('jp_exp_v20', 'expenses', newExp, setExpenses); setModalMode(null); 
   };
-  const genericDelete = (list, setList, key, id) => { if(!confirm('刪除?')) return; const newList = list.filter(e => e.id !== id); saveData(key, newList, setList); };
-  const handleContactSubmit = () => { let newContacts = [...contacts]; const payload = { ...contactForm, id: modalMode === 'add_contact' ? Date.now() : editingId }; if (modalMode === 'add_contact') newContacts.push(payload); else { const idx = newContacts.findIndex(e => e.id === editingId); if(idx > -1) newContacts[idx] = payload; } saveData('jp_contacts_offline', newContacts, setContacts); setModalMode(null); };
+  const genericDelete = (list, setList, key, dbKey, id) => { if(!confirm('刪除?')) return; const newList = list.filter(e => e.id !== id); saveData(key, dbKey, newList, setList); };
+  const handleContactSubmit = () => { let newContacts = [...contacts]; const payload = { ...contactForm, id: modalMode === 'add_contact' ? Date.now() : editingId }; if (modalMode === 'add_contact') newContacts.push(payload); else { const idx = newContacts.findIndex(e => e.id === editingId); if(idx > -1) newContacts[idx] = payload; } saveData('jp_contacts_v20', 'contacts', newContacts, setContacts); setModalMode(null); };
 
   const openMap = (query) => window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query || 'Japan')}`, '_blank');
   const openTranslate = () => window.open('https://translate.google.com/?sl=ja&tl=zh-TW&op=translate', '_blank');
@@ -427,24 +514,28 @@ export default function App() {
   const currentDayData = activeTab.startsWith('day') ? days[parseInt(activeTab.replace('day', ''))] : null;
 
   return (
-    <div className="flex h-screen w-full bg-[#0f0f0f] text-gray-200 font-sans overflow-hidden selection:bg-amber-500/30">
+    <div className="flex h-screen w-full bg-[#121417] text-gray-200 font-sans overflow-hidden selection:bg-amber-500/30">
       
       {/* Main Content */}
-      <div className="flex-1 relative overflow-y-auto bg-[#0f0f0f] pb-24">
+      <div className="flex-1 relative overflow-y-auto bg-[#121417] pb-24">
         
         {/* === HOME === */}
         {activeTab === 'home' && (
-          <div className="p-6 max-w-md mx-auto space-y-6 pt-8 relative min-h-full">
+          <div className="p-6 max-w-md mx-auto space-y-6 pt-12 relative min-h-full">
             <div className="flex justify-between items-center mb-2">
                <div>
                  <div className="text-amber-400 text-xs font-bold mb-1 flex items-center gap-1"><Calendar className="w-3 h-3"/> {todayDate}</div>
-                 <h1 className="text-2xl font-bold text-white">👋 東京之旅</h1>
+                 <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+                   👋 東京之旅 
+                   {dbStatus === 'connected' && <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>}
+                 </h1>
                </div>
-               <button onClick={exportToExcel} className="text-green-400 hover:text-green-300 p-2 bg-green-900/20 rounded-xl transition">
+               <button onClick={exportToExcel} className="text-green-400 hover:text-green-300 p-3 bg-green-900/20 rounded-xl transition hover:scale-105 shadow-lg">
                  <FileSpreadsheet className="w-6 h-6" />
                </button>
             </div>
             
+            {/* Countdown (Adobe Caslon Pro) */}
             <div className="bg-gradient-to-br from-amber-900/40 to-black rounded-2xl p-6 border border-amber-500/30 relative overflow-hidden shadow-lg">
                <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-amber-500 to-transparent opacity-50"></div>
                <div className="flex justify-between items-end relative z-10">
@@ -460,19 +551,25 @@ export default function App() {
                </div>
             </div>
 
-            <div className="bg-[#1a1a1a] rounded-2xl p-1 border border-white/5 relative overflow-hidden shadow-lg cursor-pointer group" onClick={() => setShowMapMenu(true)}>
-               <div className="p-3 flex justify-between items-center">
-                 <span className="text-sm font-bold text-gray-300 flex items-center gap-2"><MapIcon className="w-4 h-4 text-amber-500"/> 熱門景點地圖</span>
-                 <ExternalLink className="w-4 h-4 text-gray-600 group-hover:text-amber-400 transition-colors" />
-               </div>
-               <div className="w-full h-32 bg-[#222] rounded-b-xl z-0 grayscale-[50%] contrast-[1.1] flex items-center justify-center bg-[url('https://upload.wikimedia.org/wikipedia/commons/thumb/b/b2/Skyscrapers_of_Shinjuku_2009_January.jpg/640px-Skyscrapers_of_Shinjuku_2009_January.jpg')] bg-cover bg-center">
-                 <div className="bg-black/60 p-2 rounded-full border border-white/20 backdrop-blur-sm"><MapIcon className="w-6 h-6 text-white"/></div>
+            {/* Map Trigger (New Design - Blue Gradient Background) */}
+            <div 
+              className="bg-gradient-to-r from-[#0f172a] to-[#1e3a8a] rounded-2xl p-4 border border-white/10 relative overflow-hidden shadow-lg cursor-pointer group" 
+              onClick={() => setShowMapMenu(true)}
+            >
+               <div className="absolute right-0 top-0 w-32 h-full bg-[url('https://upload.wikimedia.org/wikipedia/commons/thumb/b/b2/Skyscrapers_of_Shinjuku_2009_January.jpg/640px-Skyscrapers_of_Shinjuku_2009_January.jpg')] bg-cover bg-center opacity-30 group-hover:opacity-50 transition-opacity mask-image-linear-gradient"></div>
+               <div className="relative z-10 flex flex-col justify-center h-full">
+                 <div className="flex items-center gap-2 mb-1">
+                   <div className="bg-amber-500 p-1.5 rounded-full"><MapIcon className="w-4 h-4 text-black" /></div>
+                   <span className="text-sm font-bold text-white">熱門景點地圖</span>
+                 </div>
+                 <p className="text-[10px] text-blue-200 ml-8">點擊探索東京地標</p>
                </div>
             </div>
 
             <TripChecklist checklist={checklist} setChecklist={updateChecklist} />
             <TravelLog memoList={homeMemo} onUpdate={updateHomeMemoList} />
             
+            {/* Currency Converter */}
             <div className="bg-[#1a1a1a] p-4 rounded-2xl border border-white/5">
                <div className="flex justify-between items-center mb-2">
                  <h3 className="text-xs text-gray-400 flex items-center gap-1"><RefreshCw className="w-3 h-3"/> 快速換算</h3>
@@ -494,7 +591,7 @@ export default function App() {
 
         {/* === INFO === */}
         {activeTab === 'info' && (
-          <div className="p-6 max-w-md mx-auto min-h-full pb-24 space-y-8 pt-8">
+          <div className="p-6 max-w-md mx-auto min-h-full pb-24 space-y-8 pt-12">
             <h1 className="text-2xl font-bold text-white">Trip Info</h1>
             <div className="space-y-4">
               <h3 className="text-sm font-bold text-gray-400 flex items-center gap-2 mb-2"><Plane className="w-4 h-4"/> 航班資訊</h3>
@@ -516,7 +613,7 @@ export default function App() {
                     <div><p className="font-bold text-red-400">{c.name}</p><p className="text-lg font-mono font-bold text-red-200">{c.phone}</p></div>
                     <div className="flex gap-2">
                       <button onClick={()=>openEditContact(c)}><Edit2 className="w-4 h-4 text-gray-500 hover:text-white"/></button>
-                      <button onClick={()=>genericDelete(contacts, setContacts, 'jp_contacts_offline', c.id)}><Trash2 className="w-4 h-4 text-gray-600 hover:text-red-400"/></button>
+                      <button onClick={()=>genericDelete(contacts, setContacts, 'jp_contacts_v19', 'contacts', c.id)}><Trash2 className="w-4 h-4 text-gray-600 hover:text-red-400"/></button>
                     </div>
                  </div>
                ))}
@@ -524,9 +621,64 @@ export default function App() {
           </div>
         )}
 
+        {/* === FAVORITES === */}
+        {activeTab === 'favorites' && (
+          <div className="p-6 max-w-md mx-auto min-h-full pb-24 pt-12">
+            <h1 className="text-2xl font-bold text-white mb-6 flex items-center gap-2"><Heart className="w-6 h-6 text-red-500 fill-red-500"/> 收藏庫</h1>
+            
+            <div className="flex gap-2 overflow-x-auto no-scrollbar mb-6">
+              {['全部', '美食', '景點', '交通', '其他'].map(filter => (
+                <button key={filter} onClick={() => setFavFilter(filter)} className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors ${favFilter === filter ? 'bg-amber-500 text-black' : 'bg-white/10 text-gray-400 hover:bg-white/20'}`}>{filter}</button>
+              ))}
+            </div>
+
+            <div className="space-y-4">
+              {days.flatMap(d => d.events).filter(e => e.isFavorite).length === 0 ? (
+                <div className="text-center text-gray-500 mt-20 flex flex-col items-center"><Heart className="w-12 h-12 text-gray-700 mb-2" /><p>尚未收藏任何行程</p></div>
+              ) : (
+                days.map(day => {
+                   const favs = day.events.filter(e => {
+                     if (!e.isFavorite) return false;
+                     if (favFilter === '全部') return true;
+                     if (favFilter === '美食' && e.type === 'food') return true;
+                     if (favFilter === '景點' && e.type === 'spot') return true;
+                     if (favFilter === '交通' && e.type === 'transport') return true;
+                     if (favFilter === '其他' && e.type === 'default') return true;
+                     return false;
+                   });
+                   if (favs.length === 0) return null;
+                   return (
+                     <div key={day.id} className="mb-6 animate-in fade-in slide-in-from-bottom-4">
+                       <div className="text-xs text-amber-500 font-bold mb-2 tracking-widest uppercase pl-1">{day.dayNum} • {day.title}</div>
+                       <div className="space-y-3">
+                         {favs.map(event => (
+                           <div key={event.id} className="bg-[#1a1a1a] border border-white/5 rounded-xl overflow-hidden group relative hover:border-white/20 transition-colors">
+                             <div className="h-32 w-full relative">
+                               <img src={event.image} className="w-full h-full object-cover" alt={event.title} />
+                               <div className="absolute inset-0 bg-gradient-to-t from-[#1a1a1a] to-transparent"></div>
+                               <button className="absolute top-2 right-2 bg-black/50 backdrop-blur-sm p-1.5 rounded-full text-red-500 hover:bg-black/70 transition" onClick={() => toggleFavorite(day.id, event.id)}><Heart className="w-4 h-4 fill-red-500" /></button>
+                               <div className="absolute top-2 left-2"><span className="bg-black/60 backdrop-blur-sm text-white text-[10px] px-2 py-0.5 rounded border border-white/10">{event.type}</span></div>
+                             </div>
+                             <div className="p-3 pt-2 relative">
+                               <h3 className="font-bold text-white text-lg leading-tight">{event.title}</h3>
+                               <div className="flex items-center gap-1 mt-1 text-[10px] text-amber-400 bg-amber-900/20 w-fit px-2 py-0.5 rounded border border-amber-500/20"><Store className="w-3 h-3"/> 營業中 {event.openingHours || '10:00 - 20:00'}</div>
+                               <p className="text-xs text-gray-400 mt-2 line-clamp-2 leading-relaxed">{event.note}</p>
+                               <div className="mt-3 flex gap-2 justify-end border-t border-white/5 pt-2"><button onClick={() => openEditEvent(event)} className="text-gray-500 hover:text-white p-1"><Edit2 className="w-3.5 h-3.5"/></button><button onClick={() => deleteEvent(event.id)} className="text-gray-500 hover:text-red-400 p-1"><Trash2 className="w-3.5 h-3.5"/></button></div>
+                             </div>
+                           </div>
+                         ))}
+                       </div>
+                     </div>
+                   );
+                })
+              )}
+            </div>
+          </div>
+        )}
+
         {/* === DAILY PLAN === */}
         {activeTab.startsWith('day') && currentDayData && (
-          <div className="p-6 max-w-md mx-auto min-h-full pb-32 pt-8">
+          <div className="p-6 max-w-md mx-auto min-h-full pb-32 pt-12">
              <div className="mb-6 flex items-start justify-between">
                <div className="flex-1">
                  <div className="flex items-center gap-2 mb-2">
@@ -553,7 +705,11 @@ export default function App() {
              <div className="relative space-y-6 mt-8 pl-2">
                <div className="absolute left-[15px] top-4 bottom-0 w-[2px] border-l-2 border-dashed border-gray-800"></div>
                {currentDayData.events.map((event, idx) => {
-                 let cardStyle = 'bg-[#1a1a1a] border-white/5'; let iconColor = 'text-gray-400'; let timeColor = 'text-gray-500'; let iconBg = 'bg-gray-800';
+                 let cardStyle = 'bg-gradient-to-br from-[#1a1a1a] to-black/80 border-white/5'; 
+                 let iconColor = 'text-gray-400'; 
+                 let timeColor = 'text-gray-500'; 
+                 let iconBg = 'bg-gray-800';
+
                  if(event.type === 'transport') { cardStyle = 'bg-blue-950/20 border-blue-500/20'; iconColor = 'text-blue-400'; timeColor = 'text-blue-400'; iconBg = 'bg-blue-900'; }
                  if(event.type === 'food') { cardStyle = 'bg-orange-950/20 border-orange-500/20'; iconColor = 'text-orange-400'; timeColor = 'text-orange-400'; iconBg = 'bg-orange-900'; }
                  if(event.type === 'spot') { cardStyle = 'bg-purple-950/20 border-purple-500/20'; iconColor = 'text-purple-400'; timeColor = 'text-purple-400'; iconBg = 'bg-purple-900'; }
@@ -563,14 +719,43 @@ export default function App() {
                    <React.Fragment key={event.id}>
                      <div className="relative pl-10 group">
                         <div className={`absolute left-2.5 top-2 w-3 h-3 rounded-full ${iconBg} border-2 border-[#0f0f0f] flex items-center justify-center z-10 ring-2 ring-[#1a1a1a]`}><div className={`w-1.5 h-1.5 rounded-full ${iconColor.replace('text','bg')}`}></div></div>
-                        <div className={`rounded-2xl p-4 border backdrop-blur-sm transition-all hover:bg-white/5 ${cardStyle}`}>
-                           <div className="flex justify-between items-start mb-2">
-                              <div><span className={`font-mono text-xl font-bold ${timeColor}`}>{event.time}</span><span className={`ml-2 text-[10px] uppercase border px-1.5 py-0.5 rounded font-bold ${timeColor.replace('text','border')} ${timeColor}`}>{event.type === 'default' ? '預設' : event.type}</span></div>
-                              <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity"><button onClick={() => openEditEvent(event)}><Edit2 className="w-4 h-4 text-gray-500 hover:text-white"/></button><button onClick={() => deleteEvent(event.id)}><Trash2 className="w-4 h-4 text-gray-500 hover:text-red-400"/></button></div>
+                        
+                        <div className={`rounded-2xl overflow-hidden border backdrop-blur-sm transition-all hover:scale-[1.02] duration-300 relative ${cardStyle}`}>
+                           {/* Smart Image */}
+                           {event.image && (
+                             <div className="absolute inset-0 z-0 opacity-20 mix-blend-overlay pointer-events-none">
+                               <img src={event.image} alt="" className="w-full h-full object-cover grayscale-[30%]" />
+                               <div className="absolute inset-0 bg-gradient-to-t from-[#0f0f0f] via-transparent to-transparent"></div>
+                             </div>
+                           )}
+
+                           <div className="p-4 relative z-10">
+                             <div className="flex justify-between items-start mb-2">
+                                <div><span className={`font-mono text-xl font-bold ${timeColor}`}>{event.time}</span><span className={`ml-2 text-[10px] uppercase border px-1.5 py-0.5 rounded font-bold ${timeColor.replace('text','border')} ${timeColor}`}>{event.type === 'default' ? '預設' : event.type}</span></div>
+                                <div className="flex gap-3 opacity-0 group-hover:opacity-100 transition-opacity items-center">
+                                  <button onClick={() => toggleFavorite(currentDayData.id, event.id)}><Heart className={`w-4 h-4 ${event.isFavorite ? 'text-red-500 fill-red-500' : 'text-gray-500'}`}/></button>
+                                  <button onClick={() => openEditEvent(event)}><Edit2 className="w-4 h-4 text-gray-500 hover:text-white"/></button>
+                                  <button onClick={() => deleteEvent(event.id)}><Trash2 className="w-4 h-4 text-gray-500 hover:text-red-400"/></button>
+                                </div>
+                             </div>
+                             <h3 className="text-lg font-bold text-white mb-1 drop-shadow-md">{event.title}</h3>
+                             {/* Opening Hours Badge */}
+                             <div className="flex items-center gap-1 mb-3 text-[10px] text-amber-300 bg-amber-950/40 w-fit px-2 py-0.5 rounded border border-amber-500/20">
+                               <Store className="w-3 h-3" /> 營業中 {event.openingHours || '10:00 - 20:00'}
+                             </div>
+
+                             <div className="text-sm text-gray-300/90 mb-4 block leading-relaxed"><SmartGuideText text={event.note} /></div>
+                             
+                             {/* Navigation Buttons */}
+                             <div className="flex gap-2 mt-3">
+                               <button onClick={() => window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(event.address || event.title)}&travelmode=walking`, '_blank')} className="flex-1 flex items-center justify-center gap-1 text-[10px] bg-white/10 hover:bg-white/20 text-white py-2 rounded-xl transition backdrop-blur-sm border border-white/5">
+                                 <Footprints className="w-3 h-3" /> 步行
+                               </button>
+                               <button onClick={() => window.open(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(event.address || event.title)}&travelmode=transit`, '_blank')} className="flex-1 flex items-center justify-center gap-1 text-[10px] bg-blue-600/30 hover:bg-blue-600/50 text-blue-200 py-2 rounded-xl transition backdrop-blur-sm border border-blue-500/20">
+                                 <Bus className="w-3 h-3" /> 大眾運輸
+                               </button>
+                             </div>
                            </div>
-                           <h3 className="text-lg font-bold text-white mb-2">{event.title}</h3>
-                           <div className="text-sm text-gray-400 mb-4 block leading-relaxed"><SmartGuideText text={event.note} /></div>
-                           <button onClick={() => openMap(event.address || event.title)} className="flex items-center gap-2 text-xs text-gray-500 hover:text-white transition-colors bg-black/20 w-full justify-center py-2 rounded-lg hover:bg-white/10"><Navigation className="w-3 h-3" /> {event.address || '導航至目的地'}</button>
                         </div>
                      </div>
                      {idx < currentDayData.events.length - 1 && (
@@ -599,38 +784,45 @@ export default function App() {
           </div>
         )}
 
-        {/* === WALLET === */}
+        {/* === WALLET (UPDATED LAYOUT) === */}
         {activeTab === 'wallet' && (
-          <div className="p-6 max-w-md mx-auto min-h-full pb-24 pt-8">
+          <div className="p-6 max-w-md mx-auto min-h-full pb-24 pt-12">
             <div className="flex justify-between items-center mb-6">
               <h1 className="text-2xl font-bold text-white">Wallet</h1>
+              {/* Currency Toggle (Top Right, Orange/Gray style) */}
               <div className="flex bg-[#1a1a1a] rounded-lg p-1 border border-white/10">
                 <button onClick={()=>setDisplayCurrency('JPY')} className={`px-3 py-1 text-xs rounded-md font-bold transition-all ${displayCurrency==='JPY'?'bg-amber-500 text-black':'text-gray-500'}`}>JPY</button>
                 <button onClick={()=>setDisplayCurrency('TWD')} className={`px-3 py-1 text-xs rounded-md font-bold transition-all ${displayCurrency==='TWD'?'bg-amber-500 text-black':'text-gray-500'}`}>TWD</button>
               </div>
             </div>
             
-            <div className="bg-gradient-to-br from-gray-800 to-black border border-white/10 p-6 rounded-2xl mb-6 shadow-xl relative overflow-hidden">
-               <div className="absolute top-0 right-0 p-4 opacity-10"><Wallet className="w-24 h-24 text-white"/></div>
-               <p className="text-xs text-gray-500 mb-2 uppercase tracking-widest">Total Expenses</p>
-               <div className="text-4xl font-mono font-bold text-white mb-1">
+            <div className="bg-gradient-to-br from-blue-600/90 via-sky-500/80 to-indigo-600/90 backdrop-blur-2xl rounded-2xl p-6 border border-white/40 shadow-[0_0_20px_rgba(56,189,248,0.3)] relative overflow-hidden mb-6">
+               <div className="absolute top-0 right-0 p-4 opacity-20"><Wallet className="w-24 h-24 text-white"/></div>
+               <p className="text-xs text-blue-100 mb-2 uppercase tracking-widest font-bold">Total Expenses</p>
+               <div className="text-4xl font-mono font-black text-white mb-1">
                  {displayCurrency === 'JPY' ? `¥${totalSpent.toLocaleString()}` : `NT$${Math.round(totalSpent * rate).toLocaleString()}`}
                </div>
-               <div className="text-sm font-bold text-amber-400 mb-4 font-mono">
+               <div className="text-sm font-bold text-blue-100 mb-6 font-mono opacity-80">
                  {displayCurrency === 'JPY' ? `≈ NT$ ${Math.round(totalSpent * rate).toLocaleString()}` : `≈ ¥${totalSpent.toLocaleString()}`}
                </div>
                
-               <div className="grid grid-cols-2 gap-4 mb-4 mt-4">
-                 <div className="bg-white/5 p-3 rounded-xl border border-white/5"><p className="text-xs text-gray-500 mb-1">我的花費</p><p className="font-mono font-bold text-blue-400">
-                   {displayCurrency === 'JPY' ? `¥${paidByMe.toLocaleString()}` : `NT$${Math.round(paidByMe * rate).toLocaleString()}`}
-                 </p></div>
-                 <div className="bg-white/5 p-3 rounded-xl border border-white/5"><p className="text-xs text-gray-500 mb-1">旅伴花費</p><p className="font-mono font-bold text-pink-400">
-                   {displayCurrency === 'JPY' ? `¥${paidByPartner.toLocaleString()}` : `NT$${Math.round(paidByPartner * rate).toLocaleString()}`}
-                 </p></div>
+               <div className="grid grid-cols-2 gap-4 mb-4">
+                 <div className="bg-black/20 p-3 rounded-xl border border-white/10 backdrop-blur-md">
+                   <p className="text-[10px] text-blue-200 mb-1 uppercase">My Spend</p>
+                   <p className="font-mono font-bold text-white text-lg">
+                     {displayCurrency === 'JPY' ? `¥${paidByMe.toLocaleString()}` : `NT$${Math.round(paidByMe * rate).toLocaleString()}`}
+                   </p>
+                 </div>
+                 <div className="bg-black/20 p-3 rounded-xl border border-white/10 backdrop-blur-md">
+                   <p className="text-[10px] text-pink-200 mb-1 uppercase">Partner Spend</p>
+                   <p className="font-mono font-bold text-white text-lg">
+                     {displayCurrency === 'JPY' ? `¥${paidByPartner.toLocaleString()}` : `NT$${Math.round(paidByPartner * rate).toLocaleString()}`}
+                   </p>
+                 </div>
                </div>
-               <div className="pt-4 border-t border-white/10 flex items-center justify-between">
-                 <div className="flex items-center gap-2 text-sm text-gray-400"><span className="bg-gray-700 px-2 py-0.5 rounded text-xs text-white">{splitDiff>0?'伴':'我'}</span><ArrowLeftRight className="w-3 h-3"/><span className="bg-amber-500 text-black px-2 py-0.5 rounded text-xs font-bold">{splitDiff>0?'我':'伴'}</span></div>
-                 <span className="text-amber-400 font-bold font-mono">
+               <div className="pt-4 border-t border-white/20 flex items-center justify-between">
+                 <div className="flex items-center gap-2 text-sm text-white font-bold"><span className="bg-black/30 px-2 py-0.5 rounded text-xs">{splitDiff>0?'伴':'我'}</span><ArrowLeftRight className="w-3 h-3"/><span className="bg-yellow-400 text-black px-2 py-0.5 rounded text-xs font-bold">{splitDiff>0?'我':'伴'}</span></div>
+                 <span className="text-white font-bold font-mono text-lg">
                    {displayCurrency === 'JPY' ? `¥ ${Math.abs(splitDiff).toLocaleString()}` : `NT$ ${Math.round(Math.abs(splitDiff) * rate).toLocaleString()}`}
                  </span>
                </div>
@@ -642,7 +834,7 @@ export default function App() {
                 <div key={exp.id} className="bg-[#1a1a1a] border border-white/5 p-4 rounded-xl relative group hover:bg-white/5 transition-colors">
                    <div className="absolute top-3 right-3 flex gap-2">
                       <button onClick={() => openEditExpense(exp)} className="text-gray-500 hover:text-white p-1"><Edit2 className="w-3.5 h-3.5"/></button>
-                      <button onClick={() => {const n=[...expenses].filter(e=>e.id!==exp.id); setExpenses(n); saveData('jp_exp_offline', n, setExpenses)}} className="text-gray-600 hover:text-red-400 p-1"><Trash2 className="w-3.5 h-3.5"/></button>
+                      <button onClick={() => {const n=[...expenses].filter(e=>e.id!==exp.id); setExpenses(n); save('jp_exp_v20', 'expenses', n, setExpenses)}} className="text-gray-600 hover:text-red-400 p-1"><Trash2 className="w-3.5 h-3.5"/></button>
                    </div>
                    <div className="flex items-center gap-3 pr-16">
                       <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white text-xs shrink-0 ${exp.method==='card'?'bg-blue-900 text-blue-300':exp.method==='suica'?'bg-green-900 text-green-300':'bg-orange-900 text-orange-300'}`}>{exp.method==='card'?<CreditCard className="w-4 h-4"/>:exp.method==='suica'?<Train className="w-4 h-4"/>:<Banknote className="w-4 h-4"/>}</div>
@@ -728,6 +920,7 @@ export default function App() {
               </>
             )}
 
+            {/* 聯絡人表單 */}
             {(modalMode === 'add_contact' || modalMode === 'edit_contact') && (
               <>
                 <div className="space-y-3 mb-6">
