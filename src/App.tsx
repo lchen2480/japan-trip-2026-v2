@@ -9,7 +9,8 @@ import {
   Lightbulb, X, Clock, Route, Footprints, Notebook, RefreshCw,
   CheckSquare, Square, Briefcase, ShoppingBag, ClipboardList, Trash, 
   Minus, Plus as PlusIcon, ChevronDown, ChevronUp, Link, Search, Bus,
-  Heart, Store, Filter
+  Store, Filter, FileText, CalendarPlus, ArrowRightCircle, Target, Heart,
+  ArrowUp, ArrowDown, PieChart, List, User, Users, HandCoins
 } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
@@ -30,14 +31,20 @@ const firebaseConfig = {
   appId: "1:123765357214:web:518315e1cafd0c0fa4598f"
 };
 
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
+// 初始化 Firebase (加 try-catch 避免崩潰)
+let db;
+try {
+  const app = initializeApp(firebaseConfig);
+  db = getFirestore(app);
+} catch (e) {
+  console.error("Firebase Init Error:", e);
+}
 const TRIP_DOC_ID = 'my-japan-trip-2026'; 
 
 // --- 設定 ---
 const TRIP_START_DATE = '2026-09-22';
 
-// --- 智能模擬資料庫 (圖片 & 營業時間) ---
+// --- 智能模擬資料庫 ---
 const SMART_DB = [
   { k: '迪士尼', img: 'https://images.unsplash.com/photo-1545580072-7a72167840ba?w=800&q=80', open: '08:00 - 22:00' },
   { k: '淺草', img: 'https://images.unsplash.com/photo-1596395128476-24b284f8e7fa?w=800&q=80', open: '06:00 - 17:00' },
@@ -88,6 +95,12 @@ const INITIAL_DAYS = [
   { id: 'day6', date: '9/27', dayNum: 'Day 6', fullDate: '2026-09-27 (日)', title: '滿載而歸', desc: '前往機場。', weather: 'sunny', memo: [], events: [] },
 ];
 
+const INITIAL_DRAFTS = [
+  { id: 101, title: '六厘舍 沾麵', type: 'food', note: '如果在東京車站附近可以去吃', address: 'Tokyo Station' },
+  { id: 102, title: 'TeamLab Planets', type: 'spot', note: '如果下雨可以當備案', address: 'TeamLab Planets' },
+  { id: 103, title: '中目黑星巴克', type: 'food', note: '要抽號碼牌，早起再去', address: 'Starbucks Reserve Roastery Tokyo' }
+];
+
 const INITIAL_CHECKLIST = {
   pre: [
     { id: 1, text: 'eSIM 網卡', checked: false, qty: 2 },
@@ -105,22 +118,30 @@ const INITIAL_CONTACTS = [
 ];
 
 const INITIAL_EXPENSES = [
-  { id: 1, date: '9/22', item: 'Skyliner 來回票', amountJPY: 5000, paidBy: 'me', category: 'transport', paymentMethod: 'card', note: 'Klook預定' },
+  { id: 1, date: '9/22', item: 'Skyliner 來回票', amountJPY: 5000, paidBy: 'me', category: 'transport', paymentMethod: 'card', splitMode: 'split', note: 'Klook預定' },
 ];
 
+const INITIAL_BUDGETS = { me: 150000, partner: 150000 };
+
 const EXPENSE_CATS = [
-  { id: 'food', label: '食物', icon: Utensils },
-  { id: 'transport', label: '交通', icon: Train },
-  { id: 'gift', label: '伴手禮', icon: Gift },
-  { id: 'stay', label: '住宿', icon: Bed },
-  { id: 'ticket', label: '娛樂', icon: Ticket },
-  { id: 'other', label: '其他', icon: Wallet },
+  { id: 'food', label: '食物', icon: Utensils, color: 'text-orange-400', bg: 'bg-orange-500' },
+  { id: 'transport', label: '交通', icon: Train, color: 'text-blue-400', bg: 'bg-blue-500' },
+  { id: 'gift', label: '伴手禮', icon: Gift, color: 'text-pink-400', bg: 'bg-pink-500' },
+  { id: 'stay', label: '住宿', icon: Bed, color: 'text-indigo-400', bg: 'bg-indigo-500' },
+  { id: 'ticket', label: '娛樂', icon: Ticket, color: 'text-purple-400', bg: 'bg-purple-500' },
+  { id: 'other', label: '其他', icon: Wallet, color: 'text-gray-400', bg: 'bg-gray-500' },
 ];
 
 const PAYMENT_METHODS = [
   { id: 'cash', label: '現金', icon: Banknote },
   { id: 'card', label: '刷卡', icon: CreditCard },
   { id: 'suica', label: '西瓜卡', icon: Train },
+];
+
+const SPLIT_MODES = [
+  { id: 'split', label: '共同分攤', icon: Users },
+  { id: 'self', label: '個人自付', icon: User },
+  { id: 'advance', label: '幫人代墊', icon: HandCoins },
 ];
 
 const TOKYO_HOTSPOTS = [
@@ -339,9 +360,9 @@ const BottomNav = ({ activeTab, setActiveTab, openMapMenu }) => {
     <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-[#121417]/90 backdrop-blur-xl border border-white/10 rounded-full px-2 py-2 flex items-center gap-1 shadow-2xl z-50">
       <button onClick={() => setActiveTab('home')} className={`p-3 rounded-full transition-all ${activeTab === 'home' ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}><Home className="w-5 h-5" /></button>
       <button onClick={() => setActiveTab('day0')} className={`p-3 rounded-full transition-all ${activeTab.startsWith('day') ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}><Calendar className="w-5 h-5" /></button>
+      <button onClick={() => setActiveTab('drafts')} className={`p-3 rounded-full transition-all ${activeTab === 'drafts' ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20' : 'text-gray-400 hover:text-teal-400 hover:bg-white/10'}`}><FileText className="w-5 h-5" /></button>
       <button onClick={openMapMenu} className="p-3 rounded-full text-gray-400 hover:text-blue-400 hover:bg-white/10 transition-all"><MapIcon className="w-5 h-5" /></button>
       <button onClick={() => setActiveTab('wallet')} className={`p-3 rounded-full transition-all ${activeTab === 'wallet' ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}><Wallet className="w-5 h-5" /></button>
-      <button onClick={() => setActiveTab('favorites')} className={`p-3 rounded-full transition-all ${activeTab === 'favorites' ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20' : 'text-gray-400 hover:text-red-400 hover:bg-white/10'}`}><Heart className="w-5 h-5" /></button>
       <button onClick={() => setActiveTab('info')} className={`p-3 rounded-full transition-all ${activeTab === 'info' ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}><Info className="w-5 h-5" /></button>
     </div>
   );
@@ -354,6 +375,8 @@ export default function App() {
   const [expenses, setExpenses] = useState(INITIAL_EXPENSES);
   const [contacts, setContacts] = useState(INITIAL_CONTACTS);
   const [checklist, setChecklist] = useState(INITIAL_CHECKLIST);
+  const [drafts, setDrafts] = useState(INITIAL_DRAFTS || []); 
+  const [budgets, setBudgets] = useState(INITIAL_BUDGETS);
   
   const [rate, setRate] = useState(0.22);
   const [daysLeft, setDaysLeft] = useState(0);
@@ -362,27 +385,58 @@ export default function App() {
   const [convAmount, setConvAmount] = useState('');
   const [convDir, setConvDir] = useState('JPY_TWD'); 
   const [displayCurrency, setDisplayCurrency] = useState('JPY');
+  const [walletTab, setWalletTab] = useState('record'); 
   const [homeMemo, setHomeMemo] = useState([{ id: 1, label: '準備', content: '護照, 網卡, 日幣' }]);
+  const [draftFilter, setDraftFilter] = useState('全部');
   const [favFilter, setFavFilter] = useState('全部');
   
   const [modalMode, setModalMode] = useState(null); 
   const [showMapMenu, setShowMapMenu] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [eventForm, setEventForm] = useState({ time: '', title: '', type: 'spot', note: '', address: '' });
-  const [expenseForm, setExpenseForm] = useState({ date: '9/22', item: '', amount: '', currency: 'JPY', paidBy: 'me', category: 'food', paymentMethod: 'cash', note: '' });
+  const [expenseForm, setExpenseForm] = useState({ date: '9/22', item: '', amount: '', currency: 'JPY', paidBy: 'me', category: 'food', paymentMethod: 'cash', splitMode: 'split', note: '' });
   const [contactForm, setContactForm] = useState({ name: '', phone: '', note: '' });
-  const [recommendations, setRecommendations] = useState([]);
+  const [draftForm, setDraftForm] = useState({ title: '', type: 'spot', note: '', address: '' });
+  const [moveForm, setMoveForm] = useState({ dayIndex: 0, time: '10:00' });
+  const [moveTarget, setMoveTarget] = useState(null);
+  const [budgetForm, setBudgetForm] = useState({ me: 0, partner: 0 });
 
-  // Database Connection
+  const [recommendations, setRecommendations] = useState([]);
   const [dbStatus, setDbStatus] = useState('offline');
 
+  // --- 1. 時間/日期邏輯 (獨立 useEffect) ---
+  useEffect(() => {
+    // 設置當日日期
+    const now = new Date();
+    setTodayDate(`${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日`);
+
+    // 設置倒數計時 (確保不為 0)
+    const target = new Date(TRIP_START_DATE);
+    const today = new Date();
+    // 只比較日期，忽略時間差異
+    target.setHours(0,0,0,0);
+    today.setHours(0,0,0,0);
+    
+    const diffTime = target - today;
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    // 即使是負數(已出發)也顯示，或顯示0
+    setDaysLeft(diffDays > 0 ? diffDays : 0);
+
+    // 抓取匯率
+    fetch('https://api.exchangerate-api.com/v4/latest/JPY')
+      .then(res => res.json()).then(data => { if(data.rates?.TWD) setRate(data.rates.TWD); }).catch(() => {});
+  }, []);
+
+  // --- 2. 資料讀取 (LocalStorage + Firebase) ---
   useEffect(() => {
     const load = (key, setter) => { const d = localStorage.getItem(key); if(d) setter(JSON.parse(d)); };
-    load('jp_days_v20', setDays);
-    load('jp_exp_v20', setExpenses);
-    load('jp_contacts_v20', setContacts);
-    load('jp_home_memo_v20', setHomeMemo);
-    load('jp_checklist_v20', setChecklist);
+    load('jp_days_v27', setDays);
+    load('jp_exp_v27', setExpenses);
+    load('jp_contacts_v27', setContacts);
+    load('jp_home_memo_v27', setHomeMemo);
+    load('jp_checklist_v27', setChecklist);
+    load('jp_drafts_v27', setDrafts);
+    load('jp_budgets_v27', setBudgets);
 
     try {
       const tripDocRef = doc(db, 'trips', TRIP_DOC_ID);
@@ -395,6 +449,8 @@ export default function App() {
           if(data.contacts) setContacts(data.contacts);
           if(data.checklist) setChecklist(data.checklist);
           if(data.homeMemo) setHomeMemo(data.homeMemo);
+          if(data.drafts) setDrafts(data.drafts);
+          if(data.budgets) setBudgets(data.budgets);
         } else {
           setDbStatus('new');
           setDoc(tripDocRef, {
@@ -402,7 +458,9 @@ export default function App() {
             expenses: INITIAL_EXPENSES,
             contacts: INITIAL_CONTACTS,
             checklist: INITIAL_CHECKLIST,
-            homeMemo: [{ id: 1, label: '準備', content: '護照, 網卡, 日幣' }]
+            homeMemo: [{ id: 1, label: '準備', content: '護照, 網卡, 日幣' }],
+            drafts: INITIAL_DRAFTS,
+            budgets: INITIAL_BUDGETS
           });
         }
       });
@@ -411,16 +469,6 @@ export default function App() {
       console.error("Firebase Error:", e);
       setDbStatus('error');
     }
-
-    const now = new Date();
-    setTodayDate(`${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日`);
-    const target = new Date(TRIP_START_DATE + 'T00:00:00'); 
-    const diff = target - now;
-    const d = Math.ceil(diff / (1000 * 60 * 60 * 24));
-    setDaysLeft(d > 0 ? d : 0);
-
-    fetch('https://api.exchangerate-api.com/v4/latest/JPY')
-      .then(res => res.json()).then(data => { if(data.rates?.TWD) setRate(data.rates.TWD); }).catch(() => {});
   }, []);
 
   const syncToFirestore = async (key, data) => {
@@ -436,14 +484,14 @@ export default function App() {
     syncToFirestore(dbKey, data);
   };
 
-  const handleInputChange = (field, value) => {
-    setEventForm({ ...eventForm, [field]: value });
+  const handleInputChange = (field, value, formSetter, currentForm) => {
+    formSetter({ ...currentForm, [field]: value });
     if (value.length > 1 && (field === 'title' || field === 'address')) {
       const recs = RECOMMENDATIONS_DB.filter(r => r.keyword.includes(value) || value.includes(r.keyword) || r.name.includes(value));
       setRecommendations(recs);
     } else { setRecommendations([]); }
   };
-  const applyRecommendation = (rec) => { setEventForm({ ...eventForm, title: rec.name, address: rec.address }); setRecommendations([]); };
+  const applyRecommendation = (rec, formSetter, currentForm) => { formSetter({ ...currentForm, title: rec.name, address: rec.address }); setRecommendations([]); };
   
   const handleEventSubmit = () => {
     if (!eventForm.title) return;
@@ -454,28 +502,61 @@ export default function App() {
     if (modalMode === 'add_event') newDays[dayIndex].events.push({ ...finalEvent, id: Date.now() });
     else { const idx = newDays[dayIndex].events.findIndex(e => e.id === editingId); if(idx > -1) newDays[dayIndex].events[idx] = { ...finalEvent, id: editingId }; }
     newDays[dayIndex].events.sort((a, b) => a.time.localeCompare(b.time));
-    saveData('jp_days_v20', 'days', newDays, setDays); setModalMode(null);
+    saveData('jp_days_v27', 'days', newDays, setDays); setModalMode(null);
   };
   
-  const toggleFavorite = (dayId, eventId) => {
-    const dayIndex = days.findIndex(d => d.id === dayId);
-    if (dayIndex === -1) return;
+  // Reordering Events
+  const moveEvent = (dayIndex, eventIndex, direction) => {
     const newDays = [...days];
-    const eventIndex = newDays[dayIndex].events.findIndex(e => e.id === eventId);
-    if (eventIndex === -1) return;
-    newDays[dayIndex].events[eventIndex].isFavorite = !newDays[dayIndex].events[eventIndex].isFavorite;
-    saveData('jp_days_v20', 'days', newDays, setDays);
+    const events = newDays[dayIndex].events;
+    if (direction === 'up' && eventIndex > 0) {
+      [events[eventIndex], events[eventIndex - 1]] = [events[eventIndex - 1], events[eventIndex]];
+    } else if (direction === 'down' && eventIndex < events.length - 1) {
+      [events[eventIndex], events[eventIndex + 1]] = [events[eventIndex + 1], events[eventIndex]];
+    }
+    saveData('jp_days_v27', 'days', newDays, setDays);
+  };
+
+  const handleDraftSubmit = () => {
+    if (!draftForm.title) return;
+    const smartData = getSmartData(draftForm.title);
+    const finalDraft = { ...draftForm, image: smartData.img, openingHours: smartData.open, id: Date.now() };
+    let newDrafts = [...drafts];
+    if (modalMode === 'add_draft') newDrafts.push(finalDraft);
+    else { const idx = newDrafts.findIndex(d => d.id === editingId); if(idx > -1) newDrafts[idx] = { ...finalDraft, id: editingId }; }
+    saveData('jp_drafts_v27', 'drafts', newDrafts, setDrafts); setModalMode(null);
+  };
+
+  const deleteDraft = (id) => {
+    if(!confirm('刪除?')) return;
+    const newDrafts = drafts.filter(d => d.id !== id);
+    saveData('jp_drafts_v27', 'drafts', newDrafts, setDrafts);
+  };
+
+  const openMoveDraftModal = (draftId) => { setMoveTarget(draftId); setMoveForm({ dayIndex: 0, time: '10:00' }); setModalMode('move_to_plan'); };
+  const handleMoveToPlan = () => {
+    const draft = drafts.find(d => d.id === moveTarget);
+    if (!draft) return;
+    const newEvent = { ...draft, id: Date.now(), time: moveForm.time, isFavorite: false };
+    const newDays = [...days];
+    newDays[moveForm.dayIndex].events.push(newEvent);
+    newDays[moveForm.dayIndex].events.sort((a, b) => a.time.localeCompare(b.time));
+    const newDrafts = drafts.filter(d => d.id !== moveTarget);
+    saveData('jp_days_v27', 'days', newDays, setDays);
+    saveData('jp_drafts_v27', 'drafts', newDrafts, setDrafts);
+    setModalMode(null);
   };
 
   const openEditEvent = (event) => { setEventForm(event); setEditingId(event.id); setModalMode('edit_event'); };
   const openEditExpense = (exp) => { setExpenseForm({...exp, amount: exp.amountJPY, currency: 'JPY'}); setEditingId(exp.id); setModalMode('edit_expense'); };
   const openEditContact = (contact) => { setContactForm(contact); setEditingId(contact.id); setModalMode('edit_contact'); };
+  const openEditDraft = (draft) => { setDraftForm(draft); setEditingId(draft.id); setModalMode('edit_draft'); };
 
-  const deleteEvent = (id) => { if(!confirm('刪除?')) return; const dayIndex = parseInt(activeTab.replace('day', '')); const newDays = [...days]; newDays[dayIndex].events = newDays[dayIndex].events.filter(e => e.id !== id); saveData('jp_days_v20', 'days', newDays, setDays); };
-  const updateDayTitle = (newTitle) => { const dayIndex = parseInt(activeTab.replace('day', '')); const newDays = [...days]; newDays[dayIndex].title = newTitle; saveData('jp_days_v20', 'days', newDays, setDays); };
-  const updateDayMemoList = (newList) => { const dayIndex = parseInt(activeTab.replace('day', '')); const newDays = [...days]; newDays[dayIndex].memo = newList; saveData('jp_days_v20', 'days', newDays, setDays); };
-  const updateHomeMemoList = (newList) => { saveData('jp_home_memo_v20', 'homeMemo', newList, setHomeMemo); };
-  const updateChecklist = (newList) => { saveData('jp_checklist_v20', 'checklist', newList, setChecklist); };
+  const deleteEvent = (id) => { if(!confirm('刪除?')) return; const dayIndex = parseInt(activeTab.replace('day', '')); const newDays = [...days]; newDays[dayIndex].events = newDays[dayIndex].events.filter(e => e.id !== id); saveData('jp_days_v27', 'days', newDays, setDays); };
+  const updateDayTitle = (newTitle) => { const dayIndex = parseInt(activeTab.replace('day', '')); const newDays = [...days]; newDays[dayIndex].title = newTitle; saveData('jp_days_v27', 'days', newDays, setDays); };
+  const updateDayMemoList = (newList) => { const dayIndex = parseInt(activeTab.replace('day', '')); const newDays = [...days]; newDays[dayIndex].memo = newList; saveData('jp_days_v27', 'days', newDays, setDays); };
+  const updateHomeMemoList = (newList) => { saveData('jp_home_memo_v27', 'homeMemo', newList, setHomeMemo); };
+  const updateChecklist = (newList) => { saveData('jp_checklist_v27', 'checklist', newList, setChecklist); };
 
   const handleExpenseSubmit = () => { 
     if (!expenseForm.amount) return; 
@@ -486,10 +567,13 @@ export default function App() {
     const payload = { ...expenseForm, amountJPY: amtJPY, id: modalMode === 'add_expense' ? Date.now() : editingId }; 
     if (modalMode === 'add_expense') newExp.unshift(payload); 
     else { const idx = newExp.findIndex(e => e.id === editingId); if(idx > -1) newExp[idx] = payload; } 
-    saveData('jp_exp_v20', 'expenses', newExp, setExpenses); setModalMode(null); 
+    saveData('jp_exp_v27', 'expenses', newExp, setExpenses); setModalMode(null); 
   };
   const genericDelete = (list, setList, key, dbKey, id) => { if(!confirm('刪除?')) return; const newList = list.filter(e => e.id !== id); saveData(key, dbKey, newList, setList); };
-  const handleContactSubmit = () => { let newContacts = [...contacts]; const payload = { ...contactForm, id: modalMode === 'add_contact' ? Date.now() : editingId }; if (modalMode === 'add_contact') newContacts.push(payload); else { const idx = newContacts.findIndex(e => e.id === editingId); if(idx > -1) newContacts[idx] = payload; } saveData('jp_contacts_v20', 'contacts', newContacts, setContacts); setModalMode(null); };
+  const handleContactSubmit = () => { let newContacts = [...contacts]; const payload = { ...contactForm, id: modalMode === 'add_contact' ? Date.now() : editingId }; if (modalMode === 'add_contact') newContacts.push(payload); else { const idx = newContacts.findIndex(e => e.id === editingId); if(idx > -1) newContacts[idx] = payload; } saveData('jp_contacts_v27', 'contacts', newContacts, setContacts); setModalMode(null); };
+
+  const handleBudgetSubmit = () => { saveData('jp_budgets_v27', 'budgets', budgetForm, setBudgets); setModalMode(null); };
+  const openEditBudget = () => { setBudgetForm(budgets); setModalMode('edit_budget'); };
 
   const openMap = (query) => window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query || 'Japan')}`, '_blank');
   const openTranslate = () => window.open('https://translate.google.com/?sl=ja&tl=zh-TW&op=translate', '_blank');
@@ -507,22 +591,63 @@ export default function App() {
     const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.setAttribute("download", "japan_trip_2026.csv"); document.body.appendChild(link); link.click(); document.body.removeChild(link); 
   };
 
+  // Advanced Split Calculation
   const totalSpent = expenses.reduce((acc, cur) => acc + cur.amountJPY, 0);
-  const paidByMe = expenses.filter(e => e.paidBy === 'me').reduce((acc, cur) => acc + cur.amountJPY, 0);
-  const paidByPartner = expenses.filter(e => e.paidBy === 'partner').reduce((acc, cur) => acc + cur.amountJPY, 0);
-  const splitDiff = (paidByMe - paidByPartner) / 2;
+  let myCost = 0;
+  let partnerCost = 0;
+  let paidByMe = 0;
+  let paidByPartner = 0;
+
+  expenses.forEach(e => {
+    if (e.paidBy === 'me') paidByMe += e.amountJPY;
+    else paidByPartner += e.amountJPY;
+
+    if (e.splitMode === 'split') {
+      myCost += e.amountJPY / 2;
+      partnerCost += e.amountJPY / 2;
+    } else if (e.splitMode === 'self') {
+      if (e.paidBy === 'me') myCost += e.amountJPY;
+      else partnerCost += e.amountJPY;
+    } else if (e.splitMode === 'advance') {
+      if (e.paidBy === 'me') partnerCost += e.amountJPY;
+      else myCost += e.amountJPY;
+    }
+  });
+
+  // Split Difference (Paid - Cost)
+  // Positive means I paid more than my cost -> Partner owes me
+  const splitDiff = paidByMe - myCost; 
+
   const currentDayData = activeTab.startsWith('day') ? days[parseInt(activeTab.replace('day', ''))] : null;
+
+  // Budget Progress
+  const myProgress = budgets.me > 0 ? Math.min(100, Math.round((myCost / budgets.me) * 100)) : 0;
+  const partnerProgress = budgets.partner > 0 ? Math.min(100, Math.round((partnerCost / budgets.partner) * 100)) : 0;
+
+  // Analysis Data
+  const catStats = EXPENSE_CATS.map(cat => {
+    const total = expenses.filter(e => e.category === cat.id).reduce((sum, e) => sum + e.amountJPY, 0);
+    return { ...cat, total };
+  }).sort((a,b) => b.total - a.total);
 
   return (
     <div className="flex h-screen w-full bg-[#121417] text-gray-200 font-sans overflow-hidden selection:bg-amber-500/30">
       
+      {/* Background Image Layer */}
+      <div 
+        className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat opacity-40 pointer-events-none"
+        style={{ backgroundImage: `url('https://images.unsplash.com/photo-1554797589-7241bb691973?q=80&w=1936&auto=format&fit=crop')` }}
+      >
+        <div className="absolute inset-0 bg-[#121417]/80 backdrop-blur-sm"></div>
+      </div>
+
       {/* Main Content */}
-      <div className="flex-1 relative overflow-y-auto bg-[#121417] pb-24">
+      <div className="flex-1 relative overflow-y-auto z-10 pb-24">
         
         {/* === HOME === */}
         {activeTab === 'home' && (
-          <div className="p-6 max-w-md mx-auto space-y-6 pt-12 relative min-h-full">
-            <div className="flex justify-between items-center mb-2">
+          <div className="p-6 max-w-md mx-auto space-y-6 pt-16 relative min-h-full">
+            <div className="flex justify-between items-center mb-6">
                <div>
                  <div className="text-amber-400 text-xs font-bold mb-1 flex items-center gap-1"><Calendar className="w-3 h-3"/> {todayDate}</div>
                  <h1 className="text-2xl font-bold text-white flex items-center gap-2">
@@ -535,8 +660,7 @@ export default function App() {
                </button>
             </div>
             
-            {/* Countdown (Adobe Caslon Pro) */}
-            <div className="bg-gradient-to-br from-amber-900/40 to-black rounded-2xl p-6 border border-amber-500/30 relative overflow-hidden shadow-lg">
+            <div className="bg-gradient-to-br from-amber-900/40 to-black rounded-2xl p-6 border border-amber-500/30 relative overflow-hidden shadow-lg backdrop-blur-md">
                <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-amber-500 to-transparent opacity-50"></div>
                <div className="flex justify-between items-end relative z-10">
                  <div>
@@ -551,26 +675,21 @@ export default function App() {
                </div>
             </div>
 
-            {/* Map Trigger (New Design - Blue Gradient Background) */}
-            <div 
-              className="bg-gradient-to-r from-[#0f172a] to-[#1e3a8a] rounded-2xl p-4 border border-white/10 relative overflow-hidden shadow-lg cursor-pointer group" 
-              onClick={() => setShowMapMenu(true)}
-            >
-               <div className="absolute right-0 top-0 w-32 h-full bg-[url('https://upload.wikimedia.org/wikipedia/commons/thumb/b/b2/Skyscrapers_of_Shinjuku_2009_January.jpg/640px-Skyscrapers_of_Shinjuku_2009_January.jpg')] bg-cover bg-center opacity-30 group-hover:opacity-50 transition-opacity mask-image-linear-gradient"></div>
-               <div className="relative z-10 flex flex-col justify-center h-full">
-                 <div className="flex items-center gap-2 mb-1">
-                   <div className="bg-amber-500 p-1.5 rounded-full"><MapIcon className="w-4 h-4 text-black" /></div>
-                   <span className="text-sm font-bold text-white">熱門景點地圖</span>
-                 </div>
-                 <p className="text-[10px] text-blue-200 ml-8">點擊探索東京地標</p>
+            {/* Map Trigger */}
+            <div className="bg-[#1a1a1a]/80 backdrop-blur-md rounded-2xl p-1 border border-white/5 relative overflow-hidden shadow-lg cursor-pointer group" onClick={() => setShowMapMenu(true)}>
+               <div className="p-3 flex justify-between items-center">
+                 <span className="text-sm font-bold text-gray-300 flex items-center gap-2"><MapIcon className="w-4 h-4 text-amber-500"/> 熱門景點地圖</span>
+                 <ExternalLink className="w-4 h-4 text-gray-600 group-hover:text-amber-400 transition-colors" />
+               </div>
+               <div className="w-full h-32 bg-[#222] rounded-b-xl z-0 grayscale-[50%] contrast-[1.1] flex items-center justify-center bg-[url('https://upload.wikimedia.org/wikipedia/commons/thumb/b/b2/Skyscrapers_of_Shinjuku_2009_January.jpg/640px-Skyscrapers_of_Shinjuku_2009_January.jpg')] bg-cover bg-center">
+                 <div className="bg-black/60 p-2 rounded-full border border-white/20 backdrop-blur-sm"><MapIcon className="w-6 h-6 text-white"/></div>
                </div>
             </div>
 
             <TripChecklist checklist={checklist} setChecklist={updateChecklist} />
             <TravelLog memoList={homeMemo} onUpdate={updateHomeMemoList} />
             
-            {/* Currency Converter */}
-            <div className="bg-[#1a1a1a] p-4 rounded-2xl border border-white/5">
+            <div className="bg-[#1a1a1a]/80 backdrop-blur-md p-4 rounded-2xl border border-white/5">
                <div className="flex justify-between items-center mb-2">
                  <h3 className="text-xs text-gray-400 flex items-center gap-1"><RefreshCw className="w-3 h-3"/> 快速換算</h3>
                  <button onClick={() => setConvDir(convDir==='JPY_TWD'?'TWD_JPY':'JPY_TWD')} className="text-xs text-amber-400 font-bold bg-amber-900/20 px-2 py-1 rounded">{convDir==='JPY_TWD'?'JPY → TWD':'TWD → JPY'}</button>
@@ -591,7 +710,7 @@ export default function App() {
 
         {/* === INFO === */}
         {activeTab === 'info' && (
-          <div className="p-6 max-w-md mx-auto min-h-full pb-24 space-y-8 pt-12">
+          <div className="p-6 max-w-md mx-auto min-h-full pb-24 space-y-8 pt-16">
             <h1 className="text-2xl font-bold text-white">Trip Info</h1>
             <div className="space-y-4">
               <h3 className="text-sm font-bold text-gray-400 flex items-center gap-2 mb-2"><Plane className="w-4 h-4"/> 航班資訊</h3>
@@ -600,7 +719,7 @@ export default function App() {
             </div>
             <div>
                <h3 className="text-sm font-bold text-gray-400 mb-4 flex items-center gap-2"><Bed className="w-4 h-4"/> 住宿飯店</h3>
-               <div className="bg-[#1a1a1a] border border-white/5 p-5 rounded-2xl">
+               <div className="bg-[#1a1a1a]/80 backdrop-blur-md border border-white/5 p-5 rounded-2xl">
                  <p className="font-bold text-lg mb-1 text-white">APA Hotel TKP Nippori</p>
                  <p className="text-xs text-gray-400 mb-4">東京都荒川區東日暮里 5-52-9</p>
                  <button onClick={() => openMap('APA Hotel TKP Nippori-ekimae')} className="text-xs bg-white/5 border border-white/10 px-4 py-2 rounded-lg hover:bg-white/10 text-gray-300 w-full transition">查看地圖</button>
@@ -609,11 +728,11 @@ export default function App() {
             <div className="space-y-4">
                <h3 className="text-sm font-bold text-gray-400 flex items-center gap-2"><Phone className="w-4 h-4"/> 緊急聯絡</h3>
                {contacts.map(c => (
-                 <div key={c.id} className="bg-red-950/10 border border-red-500/20 p-4 rounded-xl flex justify-between items-center group">
+                 <div key={c.id} className="bg-red-950/10 backdrop-blur-md border border-red-500/20 p-4 rounded-xl flex justify-between items-center group">
                     <div><p className="font-bold text-red-400">{c.name}</p><p className="text-lg font-mono font-bold text-red-200">{c.phone}</p></div>
                     <div className="flex gap-2">
                       <button onClick={()=>openEditContact(c)}><Edit2 className="w-4 h-4 text-gray-500 hover:text-white"/></button>
-                      <button onClick={()=>genericDelete(contacts, setContacts, 'jp_contacts_v19', 'contacts', c.id)}><Trash2 className="w-4 h-4 text-gray-600 hover:text-red-400"/></button>
+                      <button onClick={()=>genericDelete(contacts, setContacts, 'jp_contacts_v24', 'contacts', c.id)}><Trash2 className="w-4 h-4 text-gray-600 hover:text-red-400"/></button>
                     </div>
                  </div>
                ))}
@@ -621,56 +740,66 @@ export default function App() {
           </div>
         )}
 
-        {/* === FAVORITES === */}
-        {activeTab === 'favorites' && (
-          <div className="p-6 max-w-md mx-auto min-h-full pb-24 pt-12">
-            <h1 className="text-2xl font-bold text-white mb-6 flex items-center gap-2"><Heart className="w-6 h-6 text-red-500 fill-red-500"/> 收藏庫</h1>
+        {/* === DRAFTS === */}
+        {activeTab === 'drafts' && (
+          <div className="p-6 max-w-md mx-auto min-h-full pb-24 pt-16">
+            <h1 className="text-2xl font-bold text-white mb-6 flex items-center gap-2"><FileText className="w-6 h-6 text-teal-400"/> 暫存清單</h1>
             
+            {/* Filter Pills */}
             <div className="flex gap-2 overflow-x-auto no-scrollbar mb-6">
-              {['全部', '美食', '景點', '交通', '其他'].map(filter => (
-                <button key={filter} onClick={() => setFavFilter(filter)} className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors ${favFilter === filter ? 'bg-amber-500 text-black' : 'bg-white/10 text-gray-400 hover:bg-white/20'}`}>{filter}</button>
+              {['全部', '美食', '景點', '伴手禮', '交通', '其他'].map(filter => (
+                <button 
+                  key={filter} 
+                  onClick={() => setDraftFilter(filter)}
+                  className={`px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-colors ${draftFilter === filter ? 'bg-teal-500 text-black' : 'bg-white/10 text-gray-400 hover:bg-white/20'}`}
+                >
+                  {filter}
+                </button>
               ))}
             </div>
 
             <div className="space-y-4">
-              {days.flatMap(d => d.events).filter(e => e.isFavorite).length === 0 ? (
-                <div className="text-center text-gray-500 mt-20 flex flex-col items-center"><Heart className="w-12 h-12 text-gray-700 mb-2" /><p>尚未收藏任何行程</p></div>
+              <button 
+                onClick={() => { setDraftForm({title:'', type:'spot', note:'', address:''}); setModalMode('add_draft'); }} 
+                className="w-full bg-[#1a1a1a]/80 backdrop-blur-md border border-dashed border-gray-600 rounded-xl py-4 flex items-center justify-center gap-2 text-gray-400 hover:text-teal-400 hover:border-teal-400/50 transition"
+              >
+                <Plus className="w-5 h-5" /> 新增暫存項目
+              </button>
+              
+              {drafts.length === 0 ? (
+                <div className="text-center text-gray-500 mt-10">尚無暫存項目</div>
               ) : (
-                days.map(day => {
-                   const favs = day.events.filter(e => {
-                     if (!e.isFavorite) return false;
-                     if (favFilter === '全部') return true;
-                     if (favFilter === '美食' && e.type === 'food') return true;
-                     if (favFilter === '景點' && e.type === 'spot') return true;
-                     if (favFilter === '交通' && e.type === 'transport') return true;
-                     if (favFilter === '其他' && e.type === 'default') return true;
-                     return false;
-                   });
-                   if (favs.length === 0) return null;
-                   return (
-                     <div key={day.id} className="mb-6 animate-in fade-in slide-in-from-bottom-4">
-                       <div className="text-xs text-amber-500 font-bold mb-2 tracking-widest uppercase pl-1">{day.dayNum} • {day.title}</div>
-                       <div className="space-y-3">
-                         {favs.map(event => (
-                           <div key={event.id} className="bg-[#1a1a1a] border border-white/5 rounded-xl overflow-hidden group relative hover:border-white/20 transition-colors">
-                             <div className="h-32 w-full relative">
-                               <img src={event.image} className="w-full h-full object-cover" alt={event.title} />
-                               <div className="absolute inset-0 bg-gradient-to-t from-[#1a1a1a] to-transparent"></div>
-                               <button className="absolute top-2 right-2 bg-black/50 backdrop-blur-sm p-1.5 rounded-full text-red-500 hover:bg-black/70 transition" onClick={() => toggleFavorite(day.id, event.id)}><Heart className="w-4 h-4 fill-red-500" /></button>
-                               <div className="absolute top-2 left-2"><span className="bg-black/60 backdrop-blur-sm text-white text-[10px] px-2 py-0.5 rounded border border-white/10">{event.type}</span></div>
-                             </div>
-                             <div className="p-3 pt-2 relative">
-                               <h3 className="font-bold text-white text-lg leading-tight">{event.title}</h3>
-                               <div className="flex items-center gap-1 mt-1 text-[10px] text-amber-400 bg-amber-900/20 w-fit px-2 py-0.5 rounded border border-amber-500/20"><Store className="w-3 h-3"/> 營業中 {event.openingHours || '10:00 - 20:00'}</div>
-                               <p className="text-xs text-gray-400 mt-2 line-clamp-2 leading-relaxed">{event.note}</p>
-                               <div className="mt-3 flex gap-2 justify-end border-t border-white/5 pt-2"><button onClick={() => openEditEvent(event)} className="text-gray-500 hover:text-white p-1"><Edit2 className="w-3.5 h-3.5"/></button><button onClick={() => deleteEvent(event.id)} className="text-gray-500 hover:text-red-400 p-1"><Trash2 className="w-3.5 h-3.5"/></button></div>
-                             </div>
-                           </div>
-                         ))}
+                drafts.filter(d => draftFilter === '全部' || 
+                   (draftFilter === '美食' && d.type === 'food') || 
+                   (draftFilter === '景點' && d.type === 'spot') || 
+                   (draftFilter === '伴手禮' && (d.type === 'gift' || d.type === 'shop')) ||
+                   (draftFilter === '交通' && d.type === 'transport') ||
+                   (draftFilter === '其他' && d.type === 'default')
+                ).map(draft => (
+                   <div key={draft.id} className="bg-[#1a1a1a]/90 backdrop-blur-md border border-white/5 rounded-xl overflow-hidden group relative hover:border-white/20 transition-colors animate-in fade-in slide-in-from-bottom-2">
+                     <div className="h-28 w-full relative">
+                       <img src={draft.image || getSmartData(draft.title).img} className="w-full h-full object-cover" alt={draft.title} />
+                       <div className="absolute inset-0 bg-gradient-to-t from-[#1a1a1a] to-transparent"></div>
+                       <div className="absolute top-2 left-2"><span className="bg-black/60 backdrop-blur-sm text-white text-[10px] px-2 py-0.5 rounded border border-white/10">{draft.type}</span></div>
+                     </div>
+                     <div className="p-3 relative">
+                       <h3 className="font-bold text-white text-lg leading-tight">{draft.title}</h3>
+                       <p className="text-xs text-gray-400 mt-1 line-clamp-1">{draft.note}</p>
+                       <div className="flex items-center gap-2 mt-3 pt-2 border-t border-white/5 justify-between">
+                         <div className="flex gap-1">
+                            <button onClick={() => openEditDraft(draft)} className="text-gray-500 hover:text-white p-1"><Edit2 className="w-4 h-4"/></button>
+                            <button onClick={() => deleteDraft(draft.id)} className="text-gray-500 hover:text-red-400 p-1"><Trash2 className="w-4 h-4"/></button>
+                         </div>
+                         <button 
+                           onClick={() => openMoveDraftModal(draft.id)}
+                           className="text-xs bg-teal-600 hover:bg-teal-500 text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1 transition-colors"
+                         >
+                           <CalendarPlus className="w-3 h-3" /> 加入行程
+                         </button>
                        </div>
                      </div>
-                   );
-                })
+                   </div>
+                ))
               )}
             </div>
           </div>
@@ -678,7 +807,7 @@ export default function App() {
 
         {/* === DAILY PLAN === */}
         {activeTab.startsWith('day') && currentDayData && (
-          <div className="p-6 max-w-md mx-auto min-h-full pb-32 pt-12">
+          <div className="p-6 max-w-md mx-auto min-h-full pb-32 pt-16">
              <div className="mb-6 flex items-start justify-between">
                <div className="flex-1">
                  <div className="flex items-center gap-2 mb-2">
@@ -692,7 +821,7 @@ export default function App() {
 
              <div className="flex overflow-x-auto gap-2 pb-4 mb-4 no-scrollbar">
                 {days.map((day, idx) => (
-                  <button key={day.id} onClick={() => setActiveTab(`day${idx}`)} className={`flex-shrink-0 w-12 h-16 rounded-xl flex flex-col items-center justify-center border transition-all ${activeTab===`day${idx}`?'bg-amber-500 text-black border-amber-500':'bg-[#1a1a1a] text-gray-500 border-white/5'}`}>
+                  <button key={day.id} onClick={() => setActiveTab(`day${idx}`)} className={`flex-shrink-0 w-12 h-16 rounded-xl flex flex-col items-center justify-center border transition-all ${activeTab===`day${idx}`?'bg-amber-500 text-black border-amber-500':'bg-[#1a1a1a]/80 backdrop-blur-md text-gray-500 border-white/5'}`}>
                     <span className="text-[10px] font-bold">{day.date.split('/')[1]}</span>
                     <span className="text-xs">{day.date.split('/')[0]}</span>
                   </button>
@@ -731,9 +860,14 @@ export default function App() {
 
                            <div className="p-4 relative z-10">
                              <div className="flex justify-between items-start mb-2">
-                                <div><span className={`font-mono text-xl font-bold ${timeColor}`}>{event.time}</span><span className={`ml-2 text-[10px] uppercase border px-1.5 py-0.5 rounded font-bold ${timeColor.replace('text','border')} ${timeColor}`}>{event.type === 'default' ? '預設' : event.type}</span></div>
+                                <div className="flex items-center gap-2">
+                                  <div className="flex flex-col items-center mr-2 opacity-0 group-hover:opacity-100 transition">
+                                    <button onClick={() => moveEvent(parseInt(activeTab.replace('day', '')), idx, 'up')} className="text-gray-400 hover:text-white mb-1"><ArrowUp className="w-3 h-3"/></button>
+                                    <button onClick={() => moveEvent(parseInt(activeTab.replace('day', '')), idx, 'down')} className="text-gray-400 hover:text-white"><ArrowDown className="w-3 h-3"/></button>
+                                  </div>
+                                  <div><span className={`font-mono text-xl font-bold ${timeColor}`}>{event.time}</span><span className={`ml-2 text-[10px] uppercase border px-1.5 py-0.5 rounded font-bold ${timeColor.replace('text','border')} ${timeColor}`}>{event.type === 'default' ? '預設' : event.type}</span></div>
+                                </div>
                                 <div className="flex gap-3 opacity-0 group-hover:opacity-100 transition-opacity items-center">
-                                  <button onClick={() => toggleFavorite(currentDayData.id, event.id)}><Heart className={`w-4 h-4 ${event.isFavorite ? 'text-red-500 fill-red-500' : 'text-gray-500'}`}/></button>
                                   <button onClick={() => openEditEvent(event)}><Edit2 className="w-4 h-4 text-gray-500 hover:text-white"/></button>
                                   <button onClick={() => deleteEvent(event.id)}><Trash2 className="w-4 h-4 text-gray-500 hover:text-red-400"/></button>
                                 </div>
@@ -778,7 +912,7 @@ export default function App() {
                <button onClick={() => { setEventForm({time:'',title:'',type:'spot',note:'',address:''}); setModalMode('add_event'); }} className="w-full bg-white/10 backdrop-blur-md border border-white/30 py-4 rounded-2xl text-white text-sm font-bold flex items-center justify-center gap-2 hover:bg-white/20 transition-all shadow-[0_0_15px_rgba(255,255,255,0.1)] relative overflow-hidden group"><div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-1000"></div><Plus className="w-5 h-5" /> 新增行程</button>
                <div className="grid grid-cols-2 gap-3">
                  <button onClick={planDailyRoute} className="bg-blue-900/40 border border-blue-500/40 py-3 rounded-2xl text-blue-300 text-xs font-bold flex items-center justify-center gap-2 hover:bg-blue-900/60 transition-colors"><Route className="w-4 h-4" /> 行程導航</button>
-                 <div className="bg-[#1a1a1a] border border-white/10 py-3 rounded-2xl text-gray-400 text-xs font-bold flex items-center justify-center gap-2"><Clock className="w-4 h-4" /> {currentDayData.events.length > 1 ? `預計 ${currentDayData.events[0].time} - ${currentDayData.events[currentDayData.events.length-1].time}` : '計算中...'}</div>
+                 <div className="bg-[#1a1a1a]/80 backdrop-blur-md border border-white/10 py-3 rounded-2xl text-gray-400 text-xs font-bold flex items-center justify-center gap-2"><Clock className="w-4 h-4" /> {currentDayData.events.length > 1 ? `預計 ${currentDayData.events[0].time} - ${currentDayData.events[currentDayData.events.length-1].time}` : '計算中...'}</div>
                </div>
              </div>
           </div>
@@ -786,16 +920,44 @@ export default function App() {
 
         {/* === WALLET (UPDATED LAYOUT) === */}
         {activeTab === 'wallet' && (
-          <div className="p-6 max-w-md mx-auto min-h-full pb-24 pt-12">
-            <div className="flex justify-between items-center mb-6">
+          <div className="p-6 max-w-md mx-auto min-h-full pb-24 pt-16">
+            <div className="flex justify-between items-center mb-4">
               <h1 className="text-2xl font-bold text-white">Wallet</h1>
-              {/* Currency Toggle (Top Right, Orange/Gray style) */}
               <div className="flex bg-[#1a1a1a] rounded-lg p-1 border border-white/10">
                 <button onClick={()=>setDisplayCurrency('JPY')} className={`px-3 py-1 text-xs rounded-md font-bold transition-all ${displayCurrency==='JPY'?'bg-amber-500 text-black':'text-gray-500'}`}>JPY</button>
                 <button onClick={()=>setDisplayCurrency('TWD')} className={`px-3 py-1 text-xs rounded-md font-bold transition-all ${displayCurrency==='TWD'?'bg-amber-500 text-black':'text-gray-500'}`}>TWD</button>
               </div>
             </div>
+
+            {/* Wallet Tabs */}
+            <div className="flex mb-6 bg-[#1a1a1a] p-1 rounded-xl">
+              <button onClick={()=>setWalletTab('record')} className={`flex-1 py-2 text-xs font-bold rounded-lg transition ${walletTab==='record'?'bg-white/10 text-white shadow':'text-gray-500'}`}>明細 Record</button>
+              <button onClick={()=>setWalletTab('analysis')} className={`flex-1 py-2 text-xs font-bold rounded-lg transition ${walletTab==='analysis'?'bg-white/10 text-white shadow':'text-gray-500'}`}>分析 Analysis</button>
+            </div>
+
+            {/* Budget Section (Visible in both) */}
+            <div className="grid grid-cols-2 gap-4 mb-6">
+              {[ { label: '我的預算', key: 'me', paid: myCost, progress: myProgress }, { label: '旅伴預算', key: 'partner', paid: partnerCost, progress: partnerProgress } ].map((b) => (
+                <div key={b.key} className="bg-[#1a1a1a]/90 backdrop-blur-md p-3 rounded-2xl border border-white/5 relative overflow-hidden">
+                  <div className="flex justify-between items-center mb-2">
+                    <span className="text-[10px] text-gray-400 uppercase tracking-wider">{b.label}</span>
+                    <button onClick={openEditBudget} className="text-gray-600 hover:text-white"><Edit2 className="w-3 h-3"/></button>
+                  </div>
+                  <div className="text-lg font-mono font-bold text-white mb-1">
+                    {displayCurrency === 'JPY' ? `¥${budgets[b.key].toLocaleString()}` : `NT$${Math.round(budgets[b.key] * rate).toLocaleString()}`}
+                  </div>
+                  <div className="w-full h-1.5 bg-gray-800 rounded-full overflow-hidden mb-1">
+                    <div className={`h-full transition-all duration-500 ${b.progress > 100 ? 'bg-red-500' : b.progress > 80 ? 'bg-amber-500' : 'bg-blue-500'}`} style={{ width: `${Math.min(b.progress, 100)}%` }}></div>
+                  </div>
+                  <div className="flex justify-between text-[9px] text-gray-500">
+                    <span>已用 {b.progress}%</span>
+                    <span>剩 {displayCurrency === 'JPY' ? `¥${(budgets[b.key] - b.paid).toLocaleString()}` : `NT$${Math.round((budgets[b.key] - b.paid) * rate).toLocaleString()}`}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
             
+            {/* Total Card */}
             <div className="bg-gradient-to-br from-blue-600/90 via-sky-500/80 to-indigo-600/90 backdrop-blur-2xl rounded-2xl p-6 border border-white/40 shadow-[0_0_20px_rgba(56,189,248,0.3)] relative overflow-hidden mb-6">
                <div className="absolute top-0 right-0 p-4 opacity-20"><Wallet className="w-24 h-24 text-white"/></div>
                <p className="text-xs text-blue-100 mb-2 uppercase tracking-widest font-bold">Total Expenses</p>
@@ -805,21 +967,6 @@ export default function App() {
                <div className="text-sm font-bold text-blue-100 mb-6 font-mono opacity-80">
                  {displayCurrency === 'JPY' ? `≈ NT$ ${Math.round(totalSpent * rate).toLocaleString()}` : `≈ ¥${totalSpent.toLocaleString()}`}
                </div>
-               
-               <div className="grid grid-cols-2 gap-4 mb-4">
-                 <div className="bg-black/20 p-3 rounded-xl border border-white/10 backdrop-blur-md">
-                   <p className="text-[10px] text-blue-200 mb-1 uppercase">My Spend</p>
-                   <p className="font-mono font-bold text-white text-lg">
-                     {displayCurrency === 'JPY' ? `¥${paidByMe.toLocaleString()}` : `NT$${Math.round(paidByMe * rate).toLocaleString()}`}
-                   </p>
-                 </div>
-                 <div className="bg-black/20 p-3 rounded-xl border border-white/10 backdrop-blur-md">
-                   <p className="text-[10px] text-pink-200 mb-1 uppercase">Partner Spend</p>
-                   <p className="font-mono font-bold text-white text-lg">
-                     {displayCurrency === 'JPY' ? `¥${paidByPartner.toLocaleString()}` : `NT$${Math.round(paidByPartner * rate).toLocaleString()}`}
-                   </p>
-                 </div>
-               </div>
                <div className="pt-4 border-t border-white/20 flex items-center justify-between">
                  <div className="flex items-center gap-2 text-sm text-white font-bold"><span className="bg-black/30 px-2 py-0.5 rounded text-xs">{splitDiff>0?'伴':'我'}</span><ArrowLeftRight className="w-3 h-3"/><span className="bg-yellow-400 text-black px-2 py-0.5 rounded text-xs font-bold">{splitDiff>0?'我':'伴'}</span></div>
                  <span className="text-white font-bold font-mono text-lg">
@@ -828,28 +975,73 @@ export default function App() {
                </div>
             </div>
 
-            <div className="flex justify-between items-center mb-4"><h3 className="text-sm font-bold text-gray-400">HISTORY</h3><button onClick={() => { setExpenseForm({date:'9/22',item:'',amount:'',currency: 'JPY', paidBy:'me',category:'food',paymentMethod:'cash',note:''}); setModalMode('add_expense'); }} className="text-xs bg-white text-black px-3 py-1.5 rounded-full font-bold">+ 記一筆</button></div>
-            <div className="space-y-3">
-              {expenses.map(exp => (
-                <div key={exp.id} className="bg-[#1a1a1a] border border-white/5 p-4 rounded-xl relative group hover:bg-white/5 transition-colors">
-                   <div className="absolute top-3 right-3 flex gap-2">
-                      <button onClick={() => openEditExpense(exp)} className="text-gray-500 hover:text-white p-1"><Edit2 className="w-3.5 h-3.5"/></button>
-                      <button onClick={() => {const n=[...expenses].filter(e=>e.id!==exp.id); setExpenses(n); save('jp_exp_v20', 'expenses', n, setExpenses)}} className="text-gray-600 hover:text-red-400 p-1"><Trash2 className="w-3.5 h-3.5"/></button>
-                   </div>
-                   <div className="flex items-center gap-3 pr-16">
-                      <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white text-xs shrink-0 ${exp.method==='card'?'bg-blue-900 text-blue-300':exp.method==='suica'?'bg-green-900 text-green-300':'bg-orange-900 text-orange-300'}`}>{exp.method==='card'?<CreditCard className="w-4 h-4"/>:exp.method==='suica'?<Train className="w-4 h-4"/>:<Banknote className="w-4 h-4"/>}</div>
-                      <div className="min-w-0"><div className="text-[10px] text-amber-500 font-bold mb-0.5">{exp.date}</div><div className="font-bold text-white text-sm truncate">{exp.item}</div><div className="text-[10px] text-gray-500 truncate">{exp.payer} 付款 • {exp.note}</div></div>
-                   </div>
-                   <div className="text-right mt-2"><span className="font-mono font-bold text-white block text-lg">{displayCurrency === 'JPY' ? `¥${exp.amountJPY.toLocaleString()}` : `NT$${Math.round(exp.amountJPY * rate).toLocaleString()}`}</span><span className="text-[10px] text-gray-500 font-mono block">{displayCurrency === 'JPY' ? `(NT$ ${Math.round(exp.amountJPY * rate).toLocaleString()})` : `(¥${exp.amountJPY.toLocaleString()})`}</span></div>
+            {/* RECORD TAB */}
+            {walletTab === 'record' && (
+              <>
+                <div className="flex justify-between items-center mb-4"><h3 className="text-sm font-bold text-gray-400">HISTORY</h3><button onClick={() => { setExpenseForm({date:'9/22',item:'',amount:'',currency: 'JPY', paidBy:'me',category:'food',paymentMethod:'cash', splitMode:'split', note:''}); setModalMode('add_expense'); }} className="text-xs bg-white text-black px-3 py-1.5 rounded-full font-bold">+ 記一筆</button></div>
+                <div className="space-y-2">
+                  {expenses.map(exp => (
+                    <div key={exp.id} className="bg-[#1a1a1a]/90 backdrop-blur-md border border-white/5 p-2 px-3 rounded-xl relative group hover:bg-white/5 transition-colors flex items-center justify-between">
+                       <div className="flex items-center gap-3 overflow-hidden">
+                          <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-[10px] shrink-0 ${EXPENSE_CATS.find(c=>c.id===exp.category)?.bg || 'bg-gray-500'}`}>
+                             {React.createElement(EXPENSE_CATS.find(c=>c.id===exp.category)?.icon || Wallet, {className:"w-4 h-4"})}
+                          </div>
+                          <div className="min-w-0">
+                             <div className="text-[9px] text-amber-500 font-bold mb-0.5">{exp.date}</div>
+                             <div className="font-bold text-white text-xs truncate">{exp.item}</div>
+                             <div className="text-[9px] text-gray-500 truncate flex items-center gap-1">
+                               {exp.payer} • {SPLIT_MODES.find(m => m.id === exp.splitMode)?.label || '分攤'}
+                             </div>
+                          </div>
+                       </div>
+                       <div className="text-right flex flex-col items-end">
+                          <span className="font-mono font-bold text-white text-sm block">
+                            {displayCurrency === 'JPY' ? `¥${exp.amountJPY.toLocaleString()}` : `NT$${Math.round(exp.amountJPY * rate).toLocaleString()}`}
+                          </span>
+                          <span className="text-[9px] text-gray-500 font-mono block">
+                            {displayCurrency === 'JPY' ? `(NT$ ${Math.round(exp.amountJPY * rate).toLocaleString()})` : `(¥${exp.amountJPY.toLocaleString()})`}
+                          </span>
+                          <div className="flex gap-2 mt-1">
+                             <button onClick={() => openEditExpense(exp)} className="text-gray-500 hover:text-white"><Edit2 className="w-3 h-3"/></button>
+                             <button onClick={() => {const n=[...expenses].filter(e=>e.id!==exp.id); setExpenses(n); save('jp_exp_v26', 'expenses', n, setExpenses)}} className="text-gray-600 hover:text-red-400"><Trash2 className="w-3 h-3"/></button>
+                          </div>
+                       </div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              </>
+            )}
+
+            {/* ANALYSIS TAB */}
+            {walletTab === 'analysis' && (
+              <div className="space-y-4">
+                <h3 className="text-sm font-bold text-gray-400 mb-2">分類統計</h3>
+                {catStats.map(cat => (
+                  <div key={cat.id} className="mb-2">
+                    <div className="flex justify-between text-xs text-gray-300 mb-1">
+                      <span className="flex items-center gap-1"><span className={`w-2 h-2 rounded-full ${cat.bg}`}></span>{cat.label}</span>
+                      <span className="font-mono">{displayCurrency==='JPY'?`¥${cat.total.toLocaleString()}`:`NT$${Math.round(cat.total*rate).toLocaleString()}`}</span>
+                    </div>
+                    <div className="w-full h-1.5 bg-gray-800 rounded-full overflow-hidden">
+                       <div className={`h-full ${cat.bg}`} style={{ width: `${totalSpent>0 ? (cat.total/totalSpent)*100 : 0}%` }}></div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
       </div>
 
-      <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} openMapMenu={() => setShowMapMenu(true)} />
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-[#121417]/90 backdrop-blur-xl border border-white/10 rounded-full px-2 py-2 flex items-center gap-1 shadow-2xl z-50">
+        <button onClick={() => setActiveTab('home')} className={`p-3 rounded-full transition-all ${activeTab === 'home' ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}><Home className="w-5 h-5" /></button>
+        <button onClick={() => setActiveTab('day0')} className={`p-3 rounded-full transition-all ${activeTab.startsWith('day') ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}><Calendar className="w-5 h-5" /></button>
+        <button onClick={() => setActiveTab('drafts')} className={`p-3 rounded-full transition-all ${activeTab === 'drafts' ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20' : 'text-gray-400 hover:text-teal-400 hover:bg-white/10'}`}><FileText className="w-5 h-5" /></button>
+        <button onClick={() => setShowMapMenu(true)} className="p-3 rounded-full text-gray-400 hover:text-blue-400 hover:bg-white/10 transition-all"><MapIcon className="w-5 h-5" /></button>
+        <button onClick={() => setActiveTab('wallet')} className={`p-3 rounded-full transition-all ${activeTab === 'wallet' ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}><Wallet className="w-5 h-5" /></button>
+        <button onClick={() => setActiveTab('info')} className={`p-3 rounded-full transition-all ${activeTab === 'info' ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20' : 'text-gray-400 hover:text-white hover:bg-white/10'}`}><Info className="w-5 h-5" /></button>
+      </div>
 
       {/* === Modals === */}
       {showMapMenu && (
@@ -879,20 +1071,69 @@ export default function App() {
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-6">
           <div className="bg-[#1a1a1a]/90 backdrop-blur-xl border border-white/10 w-full max-w-sm rounded-3xl p-6 shadow-2xl overflow-y-auto max-h-[90vh] ring-1 ring-white/10">
             <div className="flex justify-between items-center mb-6">
-               <h3 className="text-xl font-bold text-white">{modalMode.includes('add')?'新增':'編輯'}{modalMode.includes('event')?'行程':'消費'}</h3>
+               <h3 className="text-xl font-bold text-white">{modalMode.includes('add')?'新增':'編輯'}{modalMode.includes('event')?'行程':modalMode.includes('draft')?'暫存':modalMode.includes('budget')?'預算':'消費'}</h3>
                <button onClick={()=>setModalMode(null)}><X className="w-5 h-5 text-gray-400 hover:text-white"/></button>
             </div>
 
+            {/* Budget Modal */}
+            {modalMode === 'edit_budget' && (
+              <>
+                <div className="space-y-4 mb-6">
+                  <div>
+                    <label className="text-xs text-gray-400 mb-1 block">我的總預算 (JPY)</label>
+                    <input type="number" className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-white focus:border-amber-500 outline-none" value={budgetForm.me} onChange={e=>setBudgetForm({...budgetForm, me: parseInt(e.target.value)||0})}/>
+                  </div>
+                  <div>
+                    <label className="text-xs text-gray-400 mb-1 block">旅伴總預算 (JPY)</label>
+                    <input type="number" className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-white focus:border-amber-500 outline-none" value={budgetForm.partner} onChange={e=>setBudgetForm({...budgetForm, partner: parseInt(e.target.value)||0})}/>
+                  </div>
+                </div>
+                <button onClick={handleBudgetSubmit} className="w-full py-3 bg-white text-black font-bold rounded-xl hover:bg-gray-200 transition-colors shadow-lg">儲存預算</button>
+              </>
+            )}
+
+            {/* Event Modals */}
             {(modalMode === 'add_event' || modalMode === 'edit_event') && (
               <>
                 <div className="space-y-4 mb-6">
-                   <div className="grid grid-cols-3 gap-2"><input type="time" className="col-span-1 bg-black/40 border border-white/10 rounded-xl p-3 text-white text-center focus:border-amber-500 outline-none" value={eventForm.time} onChange={e=>setEventForm({...eventForm, time:e.target.value})}/><input placeholder="標題 (輸入美食名)" className="col-span-2 bg-black/40 border border-white/10 rounded-xl p-3 text-white focus:border-amber-500 outline-none" value={eventForm.title} onChange={e=>handleInputChange('title', e.target.value)}/></div>
-                   {recommendations.length > 0 && <div className="bg-black/60 border border-amber-500/30 rounded-xl p-2 max-h-32 overflow-y-auto"><p className="text-[10px] text-amber-400 mb-1 px-2">💡 智能推薦</p>{recommendations.map((rec, i) => (<div key={i} onClick={() => applyRecommendation(rec)} className="p-2 hover:bg-white/10 rounded-lg cursor-pointer text-sm border-b border-white/5 last:border-0 text-gray-300"><div className="font-bold text-white">{rec.name}</div><div className="text-[10px] text-gray-500 truncate">{rec.address}</div></div>))}</div>}
+                   <div className="grid grid-cols-3 gap-2"><input type="time" className="col-span-1 bg-black/40 border border-white/10 rounded-xl p-3 text-white text-center focus:border-amber-500 outline-none" value={eventForm.time} onChange={e=>setEventForm({...eventForm, time:e.target.value})}/><input placeholder="標題 (輸入美食名)" className="col-span-2 bg-black/40 border border-white/10 rounded-xl p-3 text-white focus:border-amber-500 outline-none" value={eventForm.title} onChange={e=>handleInputChange('title', e.target.value, setEventForm, eventForm)}/></div>
+                   {recommendations.length > 0 && <div className="bg-black/60 border border-amber-500/30 rounded-xl p-2 max-h-32 overflow-y-auto"><p className="text-[10px] text-amber-400 mb-1 px-2">💡 智能推薦</p>{recommendations.map((rec, i) => (<div key={i} onClick={() => applyRecommendation(rec, setEventForm, eventForm)} className="p-2 hover:bg-white/10 rounded-lg cursor-pointer text-sm border-b border-white/5 last:border-0 text-gray-300"><div className="font-bold text-white">{rec.name}</div><div className="text-[10px] text-gray-500 truncate">{rec.address}</div></div>))}</div>}
                    <div className="flex gap-2 flex-wrap">{['spot','food','transport','default'].map(t => (<button key={t} onClick={()=>setEventForm({...eventForm, type:t})} className={`flex-1 py-2 text-xs border rounded-lg transition-colors ${eventForm.type===t?'bg-white text-black border-white font-bold':'border-gray-700 text-gray-500 hover:bg-white/5'}`}>{t === 'default' ? '預設' : t}</button>))}</div>
                    <input placeholder="備註 (輸入'必吃'試試)" className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-white focus:border-amber-500 outline-none" value={eventForm.note} onChange={e=>setEventForm({...eventForm, note:e.target.value})}/>
-                   <input placeholder="地址" className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-white focus:border-amber-500 outline-none" value={eventForm.address} onChange={e=>handleInputChange('address', e.target.value)}/>
+                   <input placeholder="地址" className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-white focus:border-amber-500 outline-none" value={eventForm.address} onChange={e=>handleInputChange('address', e.target.value, setEventForm, eventForm)}/>
                 </div>
                 <button onClick={handleEventSubmit} className="w-full py-3 bg-white text-black font-bold rounded-xl hover:bg-gray-200 transition-colors shadow-lg">儲存行程</button>
+              </>
+            )}
+            
+            {/* Draft Modals */}
+            {(modalMode === 'add_draft' || modalMode === 'edit_draft') && (
+              <>
+                <div className="space-y-4 mb-6">
+                   <input placeholder="標題 (輸入美食名)" className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-white focus:border-amber-500 outline-none" value={draftForm.title} onChange={e=>handleInputChange('title', e.target.value, setDraftForm, draftForm)}/>
+                   {recommendations.length > 0 && <div className="bg-black/60 border border-amber-500/30 rounded-xl p-2 max-h-32 overflow-y-auto"><p className="text-[10px] text-amber-400 mb-1 px-2">💡 智能推薦</p>{recommendations.map((rec, i) => (<div key={i} onClick={() => applyRecommendation(rec, setDraftForm, draftForm)} className="p-2 hover:bg-white/10 rounded-lg cursor-pointer text-sm border-b border-white/5 last:border-0 text-gray-300"><div className="font-bold text-white">{rec.name}</div><div className="text-[10px] text-gray-500 truncate">{rec.address}</div></div>))}</div>}
+                   <div className="flex gap-2 flex-wrap">{['spot','food','transport','gift','default'].map(t => (<button key={t} onClick={()=>setDraftForm({...draftForm, type:t})} className={`flex-1 py-2 text-xs border rounded-lg transition-colors ${draftForm.type===t?'bg-white text-black border-white font-bold':'border-gray-700 text-gray-500 hover:bg-white/5'}`}>{t === 'default' ? '預設' : t}</button>))}</div>
+                   <input placeholder="備註" className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-white focus:border-amber-500 outline-none" value={draftForm.note} onChange={e=>setDraftForm({...draftForm, note:e.target.value})}/>
+                   <input placeholder="地址" className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-white focus:border-amber-500 outline-none" value={draftForm.address} onChange={e=>handleInputChange('address', e.target.value, setDraftForm, draftForm)}/>
+                </div>
+                <button onClick={handleDraftSubmit} className="w-full py-3 bg-white text-black font-bold rounded-xl hover:bg-gray-200 transition-colors shadow-lg">儲存暫存</button>
+              </>
+            )}
+
+            {/* Move to Plan Modal */}
+            {modalMode === 'move_to_plan' && (
+              <>
+                <div className="space-y-4 mb-6">
+                   <div>
+                     <label className="text-xs text-gray-400 mb-1 block">選擇日期</label>
+                     <div className="grid grid-cols-3 gap-2">{days.map((d, i) => (<button key={d.id} onClick={()=>setMoveForm({...moveForm, dayIndex: i})} className={`py-2 rounded-lg text-xs font-bold border transition ${moveForm.dayIndex===i ? 'bg-amber-500 text-black border-amber-500' : 'border-white/10 text-gray-400 hover:bg-white/5'}`}>{d.date}</button>))}</div>
+                   </div>
+                   <div>
+                     <label className="text-xs text-gray-400 mb-1 block">設定時間</label>
+                     <input type="time" className="w-full bg-black/40 border border-white/10 rounded-xl p-3 text-white text-center text-xl font-bold focus:border-amber-500 outline-none" value={moveForm.time} onChange={e=>setMoveForm({...moveForm, time:e.target.value})} />
+                   </div>
+                </div>
+                <button onClick={handleMoveToPlan} className="w-full py-3 bg-white text-black font-bold rounded-xl shadow-lg flex items-center justify-center gap-2">確認排入 <ArrowRightCircle className="w-4 h-4"/></button>
               </>
             )}
 
@@ -900,6 +1141,16 @@ export default function App() {
               <>
                 <div className="space-y-4 mb-6">
                    <div className="flex gap-2 bg-black/40 p-1 rounded-xl"><button onClick={()=>setExpenseForm({...expenseForm, paidBy:'me'})} className={`flex-1 py-2 rounded-lg text-sm transition-colors ${expenseForm.paidBy==='me'?'bg-gray-700 text-white':'text-gray-500'}`}>我付的</button><button onClick={()=>setExpenseForm({...expenseForm, paidBy:'partner'})} className={`flex-1 py-2 rounded-lg text-sm transition-colors ${expenseForm.paidBy==='partner'?'bg-gray-700 text-white':'text-gray-500'}`}>旅伴付的</button></div>
+                   
+                   {/* Split Mode Selector */}
+                   <div className="flex gap-2 bg-black/40 p-1 rounded-xl">
+                      {SPLIT_MODES.map(mode => (
+                        <button key={mode.id} onClick={()=>setExpenseForm({...expenseForm, splitMode:mode.id})} className={`flex-1 py-2 rounded-lg text-xs flex items-center justify-center gap-1 transition-colors ${expenseForm.splitMode===mode.id?'bg-teal-600 text-white':'text-gray-500 hover:text-gray-300'}`}>
+                          <mode.icon className="w-3 h-3"/> {mode.label}
+                        </button>
+                      ))}
+                   </div>
+
                    <div className="grid grid-cols-3 gap-2">{PAYMENT_METHODS.map(m => (<button key={m.id} onClick={()=>setExpenseForm({...expenseForm, paymentMethod:m.id})} className={`p-2 text-xs border rounded-xl flex flex-col items-center justify-center gap-1 transition-colors ${expenseForm.paymentMethod===m.id?'border-green-500 text-green-400 bg-green-900/20':'border-gray-700 text-gray-500'}`}><m.icon className="w-4 h-4"/> {m.label}</button>))}</div>
                    <div className="grid grid-cols-3 gap-2">{EXPENSE_CATS.slice(0,3).map(c => <button key={c.id} onClick={()=>setExpenseForm({...expenseForm, category:c.id})} className={`p-2 text-xs border rounded-xl flex items-center justify-center gap-1 ${expenseForm.category===c.id?'border-amber-500 text-amber-400':'border-gray-700 text-gray-500'}`}><c.icon className="w-3 h-3"/> {c.label}</button>)}</div>
                    <div className="grid grid-cols-3 gap-2">{EXPENSE_CATS.slice(3).map(c => <button key={c.id} onClick={()=>setExpenseForm({...expenseForm, category:c.id})} className={`p-2 text-xs border rounded-xl flex items-center justify-center gap-1 ${expenseForm.category===c.id?'border-amber-500 text-amber-400':'border-gray-700 text-gray-500'}`}><c.icon className="w-3 h-3"/> {c.label}</button>)}</div>
